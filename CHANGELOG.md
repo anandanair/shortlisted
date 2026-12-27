@@ -2,6 +2,21 @@
 
 All notable changes to **JobTrack** are documented in this file.
 
+## [4.1.0](https://github.com/anandanair/shortlisted/compare/v4.0.0...v4.1.0) (2026-12-27)
+
+
+### Added
+
+* **resume-studio:** default to pure monochrome and upgrade design studio ([b4c7946](https://github.com/anandanair/shortlisted/commit/b4c79463b896049f29f2b3c26fd99145dd8b928d))
+* **resume-studio:** default to pure monochrome and upgrade design studio ([d439d5a](https://github.com/anandanair/shortlisted/commit/d439d5a46eeb55b5e67595df8138dd9397a5bcab))
+
+
+### Fixed
+
+* **jobs:** keep unknown posting dates empty, and match companies however they are spelled ([f29c99e](https://github.com/anandanair/shortlisted/commit/f29c99ec257b5e95e1afd6f69fa97b165a2e20da))
+* **jobs:** show how long ago older jobs were posted ([1877e07](https://github.com/anandanair/shortlisted/commit/1877e07c0f7a834f635d2d8280cdb526e7f5d66d))
+* **linkedin:** only LinkedIn's own banner closes a job, and notice when another job is shown ([54bc1c0](https://github.com/anandanair/shortlisted/commit/54bc1c027f9444b9d8a16fa7fb2a20a53104a78a))
+
 ## [4.0.0](https://github.com/anandanair/shortlisted/compare/v3.8.1...v4.0.0) (2026-12-26)
 
 
