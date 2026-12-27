@@ -22,6 +22,7 @@ import {
 import { CAN_GET_IT, WHAT_YOU_WANT } from "@/lib/plan/labels";
 import type { Job } from "@/types";
 import { classifyAtsEffort } from "@/lib/daily-sprint";
+import { postedAge } from "@/lib/job-format";
 import { getCompanyAvatarClass, getCompanyInitials } from "@/lib/applied-status";
 import MarkdownRenderer from "@/components/jobs/MarkdownRenderer";
 import { homeCard, sectionLabel } from "@/components/shared/surfaces";
@@ -93,6 +94,7 @@ export function QuickTriageDeck({
   const totalScore = currentJob.total_score ?? currentJob.resume_score ?? 0;
   const scrapedMs = currentJob.scraped_at ? new Date(currentJob.scraped_at).getTime() : 0;
   const isFresh = scrapedMs > 0 && (referenceTimeMs - scrapedMs) / (1000 * 60 * 60) <= 48;
+  const posted = postedAge(currentJob.posted_at, referenceTimeMs);
 
   const strengths = reasonsFor(currentJob).slice(0, 5);
   const gaps = reasonsAgainst(currentJob).slice(0, 3);
@@ -189,6 +191,7 @@ export function QuickTriageDeck({
                       <Flame className="size-3" /> New
                     </span>
                   )}
+                  {posted && <span className={posted.old ? "text-warning" : undefined}>{posted.text}</span>}
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       className={`size-1.5 rounded-full ${

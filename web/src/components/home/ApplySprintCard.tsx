@@ -28,6 +28,7 @@ import { CAN_GET_IT, WHAT_YOU_WANT } from "@/lib/plan/labels";
 import type { Job } from "@/types";
 import { buildResumePdfFilename, classifyAtsEffort } from "@/lib/daily-sprint";
 import { jobFormUrl } from "@/lib/apply/job-link";
+import { postedAge } from "@/lib/job-format";
 import { getCompanyAvatarClass, getCompanyInitials } from "@/lib/applied-status";
 import MarkdownRenderer from "@/components/jobs/MarkdownRenderer";
 import { homeCard, iconPill, sectionLabel, segmentItem, segmentTrack } from "@/components/shared/surfaces";
@@ -101,6 +102,7 @@ export function ApplySprintCard({
   const scrapedMs = job.scraped_at ? new Date(job.scraped_at).getTime() : 0;
   const ageHours = scrapedMs ? Math.max(0, (referenceTimeMs - scrapedMs) / (1000 * 60 * 60)) : Infinity;
   const isFresh = ageHours <= 48;
+  const posted = postedAge(job.posted_at, referenceTimeMs);
 
   const breakdown = job.score_breakdown;
   const strengths = reasonsFor(job).slice(0, 6);
@@ -149,6 +151,7 @@ export function ApplySprintCard({
                     New {ageHours < 24 ? `${Math.max(1, Math.round(ageHours))}h ago` : "this week"}
                   </span>
                 )}
+                {posted && <span className={posted.old ? "text-warning" : undefined}>{posted.text}</span>}
                 <span className="inline-flex items-center gap-1.5" title={effort.label}>
                   <span
                     className={`size-1.5 rounded-full ${
