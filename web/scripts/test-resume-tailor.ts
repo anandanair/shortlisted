@@ -11,7 +11,7 @@ if (fs.existsSync(rootEnv)) dotenv.config({ path: rootEnv });
 import {
   validateAndHealResume,
   auditTailoredResumeGrounding,
-  applyDeterministicSafeFallback,
+  dropWrongItems,
   customizeResumeWithLLM,
   formatResumeToText,
 } from "../src/lib/llm";
@@ -357,7 +357,7 @@ function runDeterministicUnitTests() {
   assert.ok(bankCodes.has("missing_skill_leak"));
 
   // Verify deterministic fallback cleanly heals both summary & leaking bullet
-  const bankFallback = applyDeterministicSafeFallback(bankResume, healedBadBank, bankPlan, badBankAudit, bankJob);
+  const { resume: bankFallback } = dropWrongItems(bankResume, healedBadBank, bankPlan, badBankAudit, bankJob);
   const postFallbackAudit = auditTailoredResumeGrounding(bankResume, bankFallback, bankPlan, bankJob);
   assert.equal(postFallbackAudit.passed, true, `Banking fallback failed: ${JSON.stringify(postFallbackAudit.violations)}`);
   assert.ok(!bankFallback.experience[0].bullets!.some((b) => /\bSAS\b/i.test(b)));
@@ -574,7 +574,7 @@ function runDeterministicUnitTests() {
     "Audit must detect missing skill leak inside custom_sections",
   );
 
-  const safeCustom = applyDeterministicSafeFallback(
+  const { resume: safeCustom } = dropWrongItems(
     customBase,
     healedCustom,
     customPlan,
@@ -611,10 +611,10 @@ function runDeterministicUnitTests() {
   ]);
   assert.equal(dynamicLinks.length, 2);
   assert.equal(dynamicLinks[0].label, "Google Scholar");
-  const textWithDynamicLinks = formatResumeToText({
-    ...itResume,
-    links: dynamicLinks,
-  });
+  const textWithDynamicLinks = formatResumeToText(
+    { ...itResume, links: dynamicLinks },
+    { includeContact: true },
+  );
   assert.equal(
     textWithDynamicLinks.includes("Google Scholar: scholar.google.com/citations?user=abc"),
     true,

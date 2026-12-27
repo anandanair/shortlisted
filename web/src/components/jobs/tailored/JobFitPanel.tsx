@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { toast } from "sonner";
 import { copyToClipboard } from "@/lib/clipboard";
 import {
   ArrowRight,
   Briefcase,
   Check,
+  ChevronDown,
   Copy,
   FolderOpen,
   LayoutList,
@@ -14,7 +16,7 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
-import type { CustomSection, Experience, Job, Project, Resume } from "@/types";
+import type { CustomSection, DroppedBullet, Experience, Job, Project, Resume } from "@/types";
 import { jobKeywords, keywordCoverage, leftOutFromMaster } from "@/lib/tailoring-fit";
 
 const panel = "rounded-2xl border border-border/70 bg-card p-4 shadow-xs";
@@ -118,6 +120,8 @@ export default function JobFitPanel({
           {job ? `${job.job_title} at ${job.company}` : "the job description"}.
         </p>
       </section>
+
+      {plan?.fact_check && plan.fact_check.dropped.length > 0 && <RemovedBullets dropped={plan.fact_check.dropped} />}
 
       {/* Keywords */}
       {keywords.length > 0 && (
@@ -268,6 +272,34 @@ export default function JobFitPanel({
         </a>
       )}
     </div>
+  );
+}
+
+/** Bullets the fact check took out because the main resume doesn't back them up. */
+function RemovedBullets({ dropped }: { dropped: DroppedBullet[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className={panel}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold text-foreground cursor-pointer"
+      >
+        {dropped.length === 1 ? "1 bullet removed" : `${dropped.length} bullets removed`}
+        <ChevronDown className={`size-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <ul className="mt-3 space-y-3">
+          {dropped.map((d, i) => (
+            <li key={i} className="space-y-1 text-xs leading-relaxed">
+              <p className="text-foreground-secondary">{d.text}</p>
+              <p className="font-medium text-warning">{d.reason}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

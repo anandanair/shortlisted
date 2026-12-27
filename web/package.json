@@ -21,6 +21,7 @@
     "pipeline": "tsx scripts/run-scheduled-pipeline.ts",
     "visit": "tsx scripts/visit.ts",
     "test:tailor": "tsx scripts/test-resume-tailor.ts",
+    "check:tailored": "tsx scripts/check-tailored.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",

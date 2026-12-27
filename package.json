@@ -18,6 +18,7 @@
     "pipeline": "npm --prefix web run pipeline --",
     "visit": "npm --prefix web run visit --",
     "test:tailor": "npm --prefix web run test:tailor --",
+    "check:tailored": "npm --prefix web run check:tailored --",
     "score": "npm --prefix web run score --",
     "customize": "npm --prefix web run customize --",
     "manage": "npm --prefix web run manage --",

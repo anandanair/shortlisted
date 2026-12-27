@@ -1,20 +1,38 @@
 import type {
   CurationPlan,
+  DroppedBullet,
+  Experience,
   CustomSection,
   CustomSectionEntry,
-  Experience,
   Resume,
   TailoringAuditResult,
   TailoringViolation,
 } from "@/types";
 import { resolveResumeSectionConfig } from "@/lib/resume-sections";
+import {
+  cleanBulletList,
+  containsTermWithBoundary,
+  getExperienceDurationYears,
+  parseFuzzyYear,
+  serializeBaseResumeText,
+} from "@/lib/tailoring/resume-text";
+
+import {
+  changeItems,
+  checkFacts,
+  closestBullets,
+  isWork,
+  keepKnownSkills,
+  listItems,
+  totalWorkYears,
+} from "@/lib/tailoring/fact-check";
+
+export { containsTermWithBoundary, parseFuzzyYear, serializeBaseResumeText };
 
 export type TailoredResumePayload = Omit<
   Resume,
   "id" | "created_at" | "parsed_at" | "last_updated" | "resume_link"
 >;
-
-const LEADING_BULLET_REGEX = /^[\s•*–—◦▪‣⁃+\-]+/g;
 
 const TITLE_NOISE_MODIFIERS = new Set([
   "senior",
@@ -59,132 +77,6 @@ const GENERIC_SOFT_SKILLS = new Set([
   "organization",
   "adaptability",
 ]);
-
-const MONTH_MAP: Record<string, number> = {
-  jan: 0,
-  january: 0,
-  feb: 1,
-  february: 1,
-  mar: 2,
-  march: 2,
-  apr: 3,
-  april: 3,
-  may: 4,
-  jun: 5,
-  june: 5,
-  jul: 6,
-  july: 6,
-  aug: 7,
-  august: 7,
-  sep: 8,
-  sept: 8,
-  september: 8,
-  oct: 9,
-  october: 9,
-  nov: 10,
-  november: 10,
-  dec: 11,
-  december: 11,
-};
-
-/**
- * Normalizes bullet arrays or newline-delimited descriptions into clean bullet strings.
- */
-function cleanBulletList(
-  rawBullets: unknown,
-  fallbackDescription?: string | null,
-  baseBullets?: string[] | null,
-): string[] {
-  const strip = (b: string) => b.trim().replace(LEADING_BULLET_REGEX, "").trim();
-
-  if (Array.isArray(rawBullets)) {
-    const cleaned = rawBullets
-      .filter((b): b is string => typeof b === "string" && b.trim().length > 0)
-      .map(strip)
-      .filter(Boolean);
-    if (cleaned.length > 0) return cleaned;
-  }
-
-  if (fallbackDescription && fallbackDescription.trim().length > 0) {
-    const cleaned = fallbackDescription
-      .split("\n")
-      .map(strip)
-      .filter(Boolean);
-    if (cleaned.length > 0) return cleaned;
-  }
-
-  if (Array.isArray(baseBullets) && baseBullets.length > 0) {
-    return baseBullets.map(strip).filter(Boolean);
-  }
-
-  return [];
-}
-
-/**
- * Escapes regex metacharacters and matches a technical term with safe token boundaries
- * (supporting symbols like C++, C#, .NET, Node.js, React/Next.js).
- */
-export function containsTermWithBoundary(haystack: string, term: string): boolean {
-  const trimmed = term.trim();
-  if (!trimmed || !haystack) return false;
-  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const prefix = /^[a-z0-9]/i.test(trimmed) ? "(?<![a-z0-9])" : "(?<![a-z0-9.])";
-  const suffix = /[a-z0-9]$/i.test(trimmed) ? "(?![a-z0-9])" : "(?=$|[\\s.,;:/()\\[\\]])";
-  return new RegExp(`${prefix}${escaped}${suffix}`, "i").test(haystack);
-}
-
-/**
- * Serializes all factual content of the Master Resume for deterministic verification.
- */
-export function serializeBaseResumeText(baseResume: Resume): string {
-  const parts: string[] = [];
-  if (baseResume.summary) parts.push(baseResume.summary);
-  if (baseResume.skills?.length) parts.push(baseResume.skills.join(" | "));
-
-  for (const exp of baseResume.experience || []) {
-    parts.push(exp.job_title || "");
-    parts.push(exp.company || "");
-    if (exp.technologies?.length) parts.push(exp.technologies.join(" | "));
-    if (exp.bullets?.length) parts.push(exp.bullets.join("\n"));
-    if (exp.description) parts.push(exp.description);
-    if (exp.context_notes) parts.push(exp.context_notes);
-  }
-
-  for (const proj of baseResume.projects || []) {
-    parts.push(proj.name || "");
-    if (proj.role) parts.push(proj.role);
-    if (proj.technologies?.length) parts.push(proj.technologies.join(" | "));
-    if (proj.bullets?.length) parts.push(proj.bullets.join("\n"));
-    if (proj.description) parts.push(proj.description);
-    if (proj.context_notes) parts.push(proj.context_notes);
-  }
-
-  for (const cert of baseResume.certifications || []) {
-    parts.push(cert.name || "");
-    if (cert.issuer) parts.push(cert.issuer);
-  }
-
-  const { hiddenSections } = resolveResumeSectionConfig(baseResume);
-  for (const cs of baseResume.custom_sections || []) {
-    if (!cs || hiddenSections.has(cs.id)) continue;
-    parts.push(cs.title || "");
-    if (cs.layout === "tags" && cs.items?.length) {
-      parts.push(cs.items.join(" | "));
-    } else if (cs.layout === "text" && cs.content) {
-      parts.push(cs.content);
-    } else if (cs.layout === "entries" && cs.entries?.length) {
-      for (const entry of cs.entries) {
-        parts.push(entry.title || "");
-        if (entry.subtitle) parts.push(entry.subtitle);
-        if (entry.bullets?.length) parts.push(entry.bullets.join("\n"));
-        if (entry.description) parts.push(entry.description);
-        if (entry.context_notes) parts.push(entry.context_notes);
-      }
-    }
-  }
-
-  return parts.filter(Boolean).join("\n");
-}
 
 /**
  * Filters Stage 1's missing_skills_acknowledged to concrete terms genuinely absent from baseResume.
@@ -322,46 +214,6 @@ function detectUnheldTargetTitleClaim(
   return null;
 }
 
-/**
- * Parses fuzzy resume dates ("Jul 2025", "2025-07", "2024", "Present") into fractional years.
- */
-export function parseFuzzyYear(raw?: string | null): number | null {
-  if (!raw || typeof raw !== "string") return null;
-  const trimmed = raw.trim().toLowerCase();
-  if (!trimmed) return null;
-
-  if (/^(present|current|now|ongoing|today)$/.test(trimmed)) {
-    const now = new Date();
-    return now.getFullYear() + now.getMonth() / 12;
-  }
-
-  const ym = trimmed.match(/^(\d{4})[-/](\d{1,2})(?:[-/]\d{1,2})?$/);
-  if (ym) {
-    const year = parseInt(ym[1], 10);
-    const month = Math.max(1, Math.min(12, parseInt(ym[2], 10))) - 1;
-    return year + month / 12;
-  }
-
-  const my = trimmed.match(/^([a-z]+)\s+(\d{4})$/);
-  if (my && MONTH_MAP[my[1]] !== undefined) {
-    return parseInt(my[2], 10) + MONTH_MAP[my[1]] / 12;
-  }
-
-  const yOnly = trimmed.match(/^(\d{4})$/);
-  if (yOnly) {
-    return parseInt(yOnly[1], 10) + 0.5;
-  }
-
-  return null;
-}
-
-function getExperienceDurationYears(exp: Experience): number | null {
-  const start = parseFuzzyYear(exp.start_date);
-  const end = parseFuzzyYear(exp.end_date || "Present");
-  if (start === null || end === null || end < start) return null;
-  return Math.max(0.1, Math.min(40, end - start));
-}
-
 function collectCheckableDomainSkills(baseResume: Resume): string[] {
   const terms = new Set<string>();
   const add = (t?: string | null) => {
@@ -452,6 +304,37 @@ function detectTenureStackFusion(
   return null;
 }
 
+/** Bullets for a restored entry when the plan doesn't say how many. */
+const DEFAULT_BULLETS = 3;
+
+/** The id each job gets in the writer's prompt, so its bullets come back to the right job. */
+export const jobRef = (index: number) => `job_${index + 1}`;
+
+/**
+ * Finds the AI's version of each job. Never by position alone and never the same one twice:
+ * that would put the bullets of one job under another.
+ */
+function matchJobs(base: Experience[], raw: any[]): any[] {
+  const same = (a: unknown, b: unknown) =>
+    typeof a === "string" && typeof b === "string" && a.trim() !== "" && a.trim().toLowerCase() === b.trim().toLowerCase();
+  const matched: any[] = base.map(() => undefined);
+  const used = new Set<any>();
+  const pass = (fits: (job: Experience, candidate: any, index: number) => boolean) =>
+    base.forEach((job, i) => {
+      if (matched[i]) return;
+      const found = raw.find((r) => r && !used.has(r) && fits(job, r, i));
+      if (!found) return;
+      matched[i] = found;
+      used.add(found);
+    });
+
+  // A light model may mix up the ids. The company then says which job is meant.
+  pass((job, r, i) => r.ref === jobRef(i) && (same(r.company, job.company) || !base.some((b) => same(b.company, r.company))));
+  pass((job, r) => same(r.company, job.company) && same(r.job_title, job.job_title));
+  pass((job, r) => same(r.company, job.company));
+  return matched;
+}
+
 /**
  * Stage 2.5a: Deterministic Code Validation & Integrity Healing (0 LLM Cost)
  * Enforces zero dropped jobs, strict timeline fidelity, exact project subsets,
@@ -465,10 +348,7 @@ export function validateAndHealResume(
   // 1. Summary healing
   let summary = tailoredRaw?.summary;
   if (!summary || typeof summary !== "string" || summary.trim().length < 20) {
-    summary =
-      curationPlan.strategy_summary ||
-      baseResume.summary ||
-      "Experienced professional.";
+    summary = curationPlan.strategy_summary || summaryOpener(baseResume);
   }
 
   // 2. Skills healing (ensure non-empty and strip genuinely missing skills)
@@ -479,10 +359,11 @@ export function validateAndHealResume(
       (s: any): s is string => typeof s === "string" && s.trim().length > 0,
     );
   }
+  skills = keepKnownSkills(baseResume, skills);
   if (skills.length === 0) {
     skills =
-      curationPlan.selected_skills?.length > 0
-        ? [...curationPlan.selected_skills]
+      keepKnownSkills(baseResume, curationPlan.selected_skills || []).length > 0
+        ? keepKnownSkills(baseResume, curationPlan.selected_skills)
         : (baseResume.skills || []).slice(0, 15);
   }
 
@@ -501,38 +382,28 @@ export function validateAndHealResume(
     ? tailoredRaw.experience
     : [];
 
+  const matchedJobs = matchJobs(baseExp, rawExp);
   const healedExperience = baseExp.map((origExp, index) => {
-    const matchingTailored =
-      rawExp.find(
-        (e: any) =>
-          e.company?.toLowerCase().trim() ===
-            origExp.company?.toLowerCase().trim() &&
-          e.job_title?.toLowerCase().trim() ===
-            origExp.job_title?.toLowerCase().trim(),
-      ) ||
-      rawExp[index] ||
-      rawExp.find(
-        (e: any) =>
-          e.company &&
-          origExp.company &&
-          e.company.toLowerCase().trim() ===
-            origExp.company.toLowerCase().trim(),
+    const matchingTailored = matchedJobs[index];
+    const rawDescription = matchingTailored?.description;
+    const description =
+      typeof rawDescription === "string" && rawDescription.trim().length >= 15 ? rawDescription : "";
+
+    let bullets = cleanBulletList(matchingTailored?.bullets, description);
+    if (bullets.length === 0) {
+      // Nothing usable from the AI: the originals that fit the plan best, not all of a long master.
+      const guidance = curationPlan.experience_guidance?.find(
+        (g) =>
+          g?.company?.toLowerCase().trim() === origExp.company?.toLowerCase().trim() &&
+          g?.job_title?.toLowerCase().trim() === origExp.job_title?.toLowerCase().trim(),
       );
-
-    let description = matchingTailored?.description;
-    if (
-      !description ||
-      typeof description !== "string" ||
-      description.trim().length < 15
-    ) {
-      description = origExp.description || "";
+      const limit = Math.min(5, Math.max(1, Math.round(Number(guidance?.target_bullets)) || DEFAULT_BULLETS));
+      const wanted = [
+        ...(guidance?.key_achievements_to_highlight || []),
+        ...(curationPlan.verified_bridge_keywords || []),
+      ].join(" ");
+      bullets = closestBullets(cleanBulletList(origExp.bullets, origExp.description), wanted, limit);
     }
-
-    const bullets = cleanBulletList(
-      matchingTailored?.bullets,
-      description,
-      origExp.bullets,
-    );
 
     return {
       job_title: origExp.job_title,
@@ -542,7 +413,7 @@ export function validateAndHealResume(
       end_date: origExp.end_date,
       technologies: origExp.technologies || [],
       bullets,
-      description: bullets.length > 0 ? bullets.join("\n") : description.trim(),
+      description: bullets.join("\n"),
       ...(origExp.pinned ? { pinned: true } : {}),
     };
   });
@@ -552,6 +423,10 @@ export function validateAndHealResume(
   const rawProjects = Array.isArray(tailoredRaw?.projects)
     ? tailoredRaw.projects
     : [];
+
+  const wantedInProjects = [...(curationPlan.verified_bridge_keywords || []), ...(curationPlan.selected_skills || [])].join(" ");
+  const originalsOf = (p: { bullets?: string[]; description?: string | null }) =>
+    closestBullets(cleanBulletList(p.bullets, p.description), wantedInProjects, DEFAULT_BULLETS);
 
   let healedProjects: any[] = [];
   for (const p of rawProjects) {
@@ -566,9 +441,10 @@ export function validateAndHealResume(
         typeof p.description === "string" &&
         p.description.trim().length > 10
           ? p.description.trim()
-          : origProj.description || "";
+          : "";
 
-      const bullets = cleanBulletList(p.bullets, projDesc, origProj.bullets);
+      const written = cleanBulletList(p.bullets, projDesc);
+      const bullets = written.length > 0 ? written : originalsOf(origProj);
 
       healedProjects.push({
         name: origProj.name,
@@ -590,7 +466,7 @@ export function validateAndHealResume(
       (hp) => hp.name.toLowerCase().trim() === bp.name.toLowerCase().trim(),
     );
     if (!alreadyPresent) {
-      const bullets = cleanBulletList(bp.bullets, bp.description);
+      const bullets = originalsOf(bp);
       healedProjects.push({
         name: bp.name,
         role: bp.role || null,
@@ -598,8 +474,7 @@ export function validateAndHealResume(
         date: bp.date || null,
         technologies: bp.technologies || [],
         bullets,
-        description:
-          bp.description || (bullets.length > 0 ? bullets.join("\n") : ""),
+        description: bullets.join("\n"),
         pinned: true,
       });
     }
@@ -618,7 +493,7 @@ export function validateAndHealResume(
       matching.length > 0 ? matching : baseProjects.slice(0, 2);
 
     healedProjects = fallbackProjects.map((bp) => {
-      const bullets = cleanBulletList(bp.bullets, bp.description);
+      const bullets = originalsOf(bp);
       return {
         name: bp.name,
         role: bp.role || null,
@@ -626,8 +501,7 @@ export function validateAndHealResume(
         date: bp.date || null,
         technologies: bp.technologies || [],
         bullets,
-        description:
-          bp.description || (bullets.length > 0 ? bullets.join("\n") : ""),
+        description: bullets.join("\n"),
         ...(bp.pinned ? { pinned: true } : {}),
       };
     });
@@ -814,329 +688,174 @@ export function validateAndHealResume(
 
 /**
  * Stage 2.5b: Deterministic Grounding & Truthfulness Audit (0 LLM Cost).
- * Catches unheld target title claims in the summary, tenure-stack fusion,
- * and leaked missing skills across summary, skills, experience, and projects.
+ * Finds job titles never held, inflated years, skills the plan says are missing, and numbers or
+ * tools that aren't in the same job or project on the master. Each finding names the exact piece.
  */
 export function auditTailoredResumeGrounding(
   baseResume: Resume,
   tailoredResume: TailoredResumePayload,
   curationPlan: CurationPlan,
   jobDetails: { job_title?: string },
+  options: { facts?: boolean } = {},
 ): TailoringAuditResult {
   const violations: TailoringViolation[] = [];
-
-  const titleViolation = detectUnheldTargetTitleClaim(
-    baseResume,
-    tailoredResume.summary || "",
-    jobDetails.job_title,
-  );
-  if (titleViolation) violations.push(titleViolation);
-
-  const tenureViolation = detectTenureStackFusion(
-    baseResume,
-    tailoredResume.summary || "",
-  );
-  if (tenureViolation) violations.push(tenureViolation);
-
+  const items = listItems(baseResume, tailoredResume);
   const verifiedMissing = getVerifiedMissingSkills(baseResume, curationPlan);
-  for (const missingTerm of verifiedMissing) {
-    if (containsTermWithBoundary(tailoredResume.summary || "", missingTerm)) {
+
+  for (const item of items) {
+    const at = { field: fieldOf(item.id), item_id: item.id };
+    if (item.id === "summary" || item.id.endsWith(".content")) {
+      const title = detectUnheldTargetTitleClaim(baseResume, item.text, jobDetails.job_title);
+      if (title) violations.push({ ...title, ...at });
+      const tenure = detectTenureStackFusion(baseResume, item.text);
+      if (tenure) violations.push({ ...tenure, ...at });
+    }
+    for (const term of verifiedMissing) {
+      if (!containsTermWithBoundary(item.text, term)) continue;
       violations.push({
         code: "missing_skill_leak",
-        field: "summary",
-        matched_term: missingTerm,
-        detail: `Summary references acknowledged missing skill "${missingTerm}".`,
+        ...at,
+        matched_term: term,
+        detail: `Mentions "${term}", which the candidate doesn't have.`,
       });
     }
-    if (
-      (tailoredResume.skills || []).some((s) =>
-        containsTermWithBoundary(s, missingTerm),
-      )
-    ) {
-      violations.push({
-        code: "missing_skill_leak",
-        field: "skills",
-        matched_term: missingTerm,
-        detail: `Skills list includes acknowledged missing skill "${missingTerm}".`,
-      });
-    }
-    for (const exp of tailoredResume.experience || []) {
-      const expText = (exp.bullets || []).join("\n") || exp.description || "";
-      if (containsTermWithBoundary(expText, missingTerm)) {
-        violations.push({
-          code: "missing_skill_leak",
-          field: "experience",
-          matched_term: missingTerm,
-          detail: `Experience "${exp.job_title} @ ${exp.company}" mentions missing skill "${missingTerm}".`,
-        });
-      }
-    }
-    for (const proj of tailoredResume.projects || []) {
-      const projText = (proj.bullets || []).join("\n") || proj.description || "";
-      if (containsTermWithBoundary(projText, missingTerm)) {
-        violations.push({
-          code: "missing_skill_leak",
-          field: "projects",
-          matched_term: missingTerm,
-          detail: `Project "${proj.name}" mentions missing skill "${missingTerm}".`,
-        });
-      }
-    }
-    for (const cs of tailoredResume.custom_sections || []) {
-      if (cs.layout === "tags") {
-        if (
-          (cs.items || []).some((item) =>
-            containsTermWithBoundary(item, missingTerm),
-          )
-        ) {
-          violations.push({
-            code: "missing_skill_leak",
-            field: "custom_sections",
-            matched_term: missingTerm,
-            detail: `Custom section "${cs.title}" includes missing skill "${missingTerm}".`,
-          });
-        }
-      } else if (cs.layout === "text") {
-        if (containsTermWithBoundary(cs.content || "", missingTerm)) {
-          violations.push({
-            code: "missing_skill_leak",
-            field: "custom_sections",
-            matched_term: missingTerm,
-            detail: `Custom section "${cs.title}" mentions missing skill "${missingTerm}".`,
-          });
-        }
-      } else {
-        for (const entry of cs.entries || []) {
-          const entryText =
-            (entry.bullets || []).join("\n") || entry.description || "";
-          if (containsTermWithBoundary(entryText, missingTerm)) {
-            violations.push({
-              code: "missing_skill_leak",
-              field: "custom_sections",
-              matched_term: missingTerm,
-              detail: `Custom section "${cs.title}" entry "${entry.title}" mentions missing skill "${missingTerm}".`,
-            });
-          }
-        }
+  }
+
+  for (const term of verifiedMissing) {
+    const inSkills = (tailoredResume.skills || []).some((s) => containsTermWithBoundary(s, term));
+    const inTags = (tailoredResume.custom_sections || []).some(
+      (cs) => cs.layout === "tags" && (cs.items || []).some((i) => containsTermWithBoundary(i, term)),
+    );
+    for (const field of [inSkills && "skills", inTags && "custom_sections"] as const) {
+      if (field) {
+        violations.push({ code: "missing_skill_leak", field, matched_term: term, detail: `Lists the missing skill "${term}".` });
       }
     }
   }
 
-  for (const cs of tailoredResume.custom_sections || []) {
-    if (cs.layout === "text" && cs.content) {
-      const csTitleViolation = detectUnheldTargetTitleClaim(
-        baseResume,
-        cs.content,
-        jobDetails.job_title,
-      );
-      if (csTitleViolation) {
-        violations.push({
-          ...csTitleViolation,
-          field: "custom_sections",
-          detail: `Custom section "${cs.title}": ${csTitleViolation.detail}`,
-        });
-      }
-      const csTenureViolation = detectTenureStackFusion(baseResume, cs.content);
-      if (csTenureViolation) {
-        violations.push({
-          ...csTenureViolation,
-          field: "custom_sections",
-          detail: `Custom section "${cs.title}": ${csTenureViolation.detail}`,
-        });
-      }
+  if (options.facts !== false) {
+    for (const p of checkFacts(baseResume, tailoredResume).problems) {
+      if (violations.some((v) => v.item_id === p.itemId && v.matched_term?.toLowerCase() === p.value.toLowerCase())) continue;
+      violations.push({
+        code: p.kind === "number" ? "unsupported_number" : "unsupported_name",
+        field: fieldOf(p.itemId),
+        item_id: p.itemId,
+        matched_term: p.value,
+        ...(p.foundIn ? { found_in: p.foundIn } : {}),
+        detail: `"${p.value}" is not in the source text.${p.foundIn ? ` It belongs to "${p.foundIn}".` : ""}`,
+      });
     }
   }
 
-  return {
-    passed: violations.length === 0,
-    violations,
-  };
+  return { passed: violations.length === 0, violations };
+}
+
+const fieldOf = (itemId: string) => itemId.split(".")[0] as TailoringViolation["field"];
+
+/** "Systems Analyst with 5+ years of experience.", from the job titles and dates on the master. */
+function summaryOpener(baseResume: Resume): string {
+  const jobs = (baseResume.experience || []).filter((e) => !e?.hidden && isWork(e));
+  const title = jobs[0]?.job_title?.trim();
+  if (!title) return "Experienced professional.";
+  const years = Math.floor(totalWorkYears(jobs));
+  return years >= 1 ? `${title} with ${years}+ years of experience.` : `${title}.`;
 }
 
 /**
- * Deterministic safe fallback used only if conditional LLM repair still violates grounding rules.
+ * A summary without the wrong sentences. Never the summary of the master itself: that one isn't
+ * written for this job and may ask for a different one.
  */
-export function applyDeterministicSafeFallback(
+function safeSummary(
+  baseResume: Resume,
+  tailoredResume: TailoredResumePayload,
+  curationPlan: CurationPlan,
+  jobDetails: { job_title?: string },
+): string {
+  const passes = (summary: string) =>
+    auditTailoredResumeGrounding(
+      baseResume,
+      { ...tailoredResume, summary, skills: [], experience: [], projects: [], custom_sections: [] },
+      curationPlan,
+      jobDetails,
+    ).passed;
+
+  const opener = summaryOpener(baseResume);
+  const [written = "", ...rest] = (tailoredResume.summary || "").split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"'(])/u);
+  // Often only the title at the start is wrong: "Data Engineer with 5+ years..." The rest can stay.
+  const retitled = written.replace(/^.*?(?=\s(?:with|who)\s)/, opener.replace(/ with .*$|\.$/, ""));
+  const first = passes(written) ? written : retitled;
+  const firstIsFine = Boolean(first) && passes(first);
+  const kept = rest.filter((sentence) => passes(`${opener} ${sentence}`));
+  const trimmed = [firstIsFine ? first : opener, ...kept].join(" ");
+  if ((firstIsFine || kept.length > 0) && passes(trimmed)) return trimmed;
+
+  const planned = (curationPlan.strategy_summary || "").trim();
+  if (planned.length >= 20 && passes(planned)) return planned;
+
+  const skills = tailoredResume.skills.slice(0, 5);
+  const withSkills = `${opener} Skilled in ${skills.join(", ")}.`;
+  return skills.length > 0 && passes(withSkills) ? withSkills : opener;
+}
+
+/** Why a bullet was taken out, in words for the user. */
+function plainReason(violation: TailoringViolation, where: string): string {
+  const term = violation.matched_term || "Something";
+  if (violation.code === "missing_skill_leak") return `${term} isn't on your main resume`;
+  const place = where ? `under ${where} on your main resume` : "in that job on your main resume";
+  return `${term} isn't ${place}${violation.found_in ? `, but under ${violation.found_in}` : ""}`;
+}
+
+/**
+ * Stage 2.5d: takes out what is still wrong after the AI had its chance to fix it. Only the wrong
+ * bullets go. A job or project that would end up empty gets its closest original bullet back.
+ */
+export function dropWrongItems(
   baseResume: Resume,
   tailoredResume: TailoredResumePayload,
   curationPlan: CurationPlan,
   audit: TailoringAuditResult,
   jobDetails: { job_title?: string },
-): TailoredResumePayload {
+): { resume: TailoredResumePayload; dropped: DroppedBullet[] } {
   const verifiedMissing = getVerifiedMissingSkills(baseResume, curationPlan);
-  const summaryViolated = audit.violations.some((v) => v.field === "summary");
+  const hasMissing = (text: string) => verifiedMissing.some((m) => containsTermWithBoundary(text, m));
+  const skills = tailoredResume.skills.filter((s) => !hasMissing(s));
+  const cleaned: TailoredResumePayload = {
+    ...tailoredResume,
+    skills: skills.length > 0 ? skills : (baseResume.skills || []).slice(0, 15),
+    custom_sections: (tailoredResume.custom_sections || []).map((cs) =>
+      cs.layout === "tags" ? { ...cs, items: (cs.items || []).filter((i) => !hasMissing(i)) } : cs,
+    ),
+  };
 
-  let nextSummary = tailoredResume.summary;
-  if (summaryViolated) {
-    const strategyCandidate = (curationPlan.strategy_summary || "").trim();
-    const strategyAudit = strategyCandidate
-      ? auditTailoredResumeGrounding(
-          baseResume,
-          { ...tailoredResume, summary: strategyCandidate, experience: [], projects: [], skills: [] },
-          curationPlan,
-          jobDetails,
-        )
-      : null;
+  const wrong = new Map<string, TailoringViolation>();
+  for (const v of audit.violations) if (v.item_id && !wrong.has(v.item_id)) wrong.set(v.item_id, v);
+  const items = listItems(baseResume, cleaned);
+  const changes = new Map<string, string | null>();
+  const dropped: DroppedBullet[] = [];
 
-    if (
-      strategyCandidate.length >= 20 &&
-      strategyAudit &&
-      !strategyAudit.violations.some((v) => v.field === "summary")
-    ) {
-      nextSummary = strategyCandidate;
-    } else if (baseResume.summary && baseResume.summary.trim().length >= 20) {
-      nextSummary = baseResume.summary.trim();
-    } else if (curationPlan.verified_primary_identity?.trim()) {
-      const topSkills = tailoredResume.skills.slice(0, 6).join(", ");
-      nextSummary = topSkills
-        ? `${curationPlan.verified_primary_identity.trim()}. Hands-on experience with ${topSkills}.`
-        : `${curationPlan.verified_primary_identity.trim()}.`;
+  for (const item of items) {
+    const violation = wrong.get(item.id);
+    if (!violation) continue;
+    if (item.id === "summary") {
+      changes.set(item.id, safeSummary(baseResume, cleaned, curationPlan, jobDetails));
+    } else if (item.id.endsWith(".content")) {
+      const section = cleaned.custom_sections?.[Number(item.id.split(".")[1])];
+      const original = (baseResume.custom_sections || []).find((cs) => cs.id === section?.id);
+      changes.set(item.id, original?.content?.trim() || "");
     } else {
-      const primaryRole = baseResume.experience?.[0]?.job_title?.trim();
-      const topSkills = tailoredResume.skills.slice(0, 5).join(", ");
-      nextSummary = primaryRole
-        ? `${primaryRole}${topSkills ? ` with proven experience in ${topSkills}` : ""}.`
-        : "Experienced professional.";
+      changes.set(item.id, null);
+      dropped.push({ where: item.where, text: item.text, reason: plainReason(violation, item.where) });
     }
   }
 
-  const nextSkills =
-    verifiedMissing.length > 0
-      ? tailoredResume.skills.filter(
-          (s) => !verifiedMissing.some((m) => containsTermWithBoundary(s, m)),
-        )
-      : tailoredResume.skills;
+  // Entries that would lose every bullet.
+  const entryOf = (id: string) => id.replace(/\.bullets\.\d+$/, "");
+  for (const entry of new Set(items.filter((i) => changes.get(i.id) === null).map((i) => entryOf(i.id)))) {
+    const own = items.filter((i) => i.id.startsWith(`${entry}.bullets.`));
+    if (own.some((i) => !changes.has(i.id))) continue;
+    const [closest] = closestBullets(own[0].source?.bullets || [], own.map((i) => i.text).join(" "), 1);
+    if (closest) changes.set(own[0].id, closest);
+  }
 
-  const baseExp = baseResume.experience || [];
-  const nextExperience = tailoredResume.experience.map((exp, idx) => {
-    if (verifiedMissing.length === 0) return exp;
-    const expText = (exp.bullets || []).join("\n") || exp.description || "";
-    const hasLeak = verifiedMissing.some((m) =>
-      containsTermWithBoundary(expText, m),
-    );
-    if (!hasLeak) return exp;
-
-    const orig =
-      baseExp.find(
-        (b) =>
-          b.company?.toLowerCase().trim() === exp.company?.toLowerCase().trim() &&
-          b.job_title?.toLowerCase().trim() === exp.job_title?.toLowerCase().trim(),
-      ) || baseExp[idx];
-    if (!orig) return exp;
-    const restoredBullets = cleanBulletList(orig.bullets, orig.description);
-    return {
-      ...exp,
-      bullets: restoredBullets,
-      description:
-        restoredBullets.length > 0
-          ? restoredBullets.join("\n")
-          : (orig.description || "").trim(),
-    };
-  });
-
-  const baseProjects = baseResume.projects || [];
-  const nextProjects = tailoredResume.projects.map((proj) => {
-    if (verifiedMissing.length === 0) return proj;
-    const projText = (proj.bullets || []).join("\n") || proj.description || "";
-    const hasLeak = verifiedMissing.some((m) =>
-      containsTermWithBoundary(projText, m),
-    );
-    if (!hasLeak) return proj;
-
-    const orig = baseProjects.find(
-      (bp) => bp.name?.toLowerCase().trim() === proj.name?.toLowerCase().trim(),
-    );
-    if (!orig) return proj;
-    const restoredBullets = cleanBulletList(orig.bullets, orig.description);
-    return {
-      ...proj,
-      bullets: restoredBullets,
-      description:
-        restoredBullets.length > 0
-          ? restoredBullets.join("\n")
-          : (orig.description || "").trim(),
-    };
-  });
-
-  const baseCustomSections = baseResume.custom_sections || [];
-  const customViolation = audit.violations.some(
-    (v) => v.field === "custom_sections",
-  );
-  const nextCustomSections = (tailoredResume.custom_sections || []).map((cs) => {
-    const origSec = baseCustomSections.find((b) => b.id === cs.id);
-    if (cs.layout === "tags") {
-      if (verifiedMissing.length === 0) return cs;
-      const filteredItems = (cs.items || []).filter(
-        (item) => !verifiedMissing.some((m) => containsTermWithBoundary(item, m)),
-      );
-      return {
-        ...cs,
-        items:
-          filteredItems.length > 0
-            ? filteredItems
-            : (origSec?.items || []).filter(
-                (item) =>
-                  !verifiedMissing.some((m) => containsTermWithBoundary(item, m)),
-              ),
-      };
-    }
-
-    if (cs.layout === "text") {
-      const hasLeak =
-        verifiedMissing.length > 0 &&
-        verifiedMissing.some((m) =>
-          containsTermWithBoundary(cs.content || "", m),
-        );
-      if (!hasLeak && !customViolation) return cs;
-      return {
-        ...cs,
-        content: (origSec?.content || "").trim() || cs.content || "",
-      };
-    }
-
-    // entries layout
-    const nextEntries = (cs.entries || []).map((entry) => {
-      if (verifiedMissing.length === 0) return entry;
-      const entryText =
-        (entry.bullets || []).join("\n") || entry.description || "";
-      const hasLeak = verifiedMissing.some((m) =>
-        containsTermWithBoundary(entryText, m),
-      );
-      if (!hasLeak) return entry;
-      const origEntry = (origSec?.entries || []).find(
-        (be) =>
-          be.title?.toLowerCase().trim() === entry.title?.toLowerCase().trim(),
-      );
-      if (!origEntry) return entry;
-      const restoredBullets = cleanBulletList(
-        origEntry.bullets,
-        origEntry.description,
-      );
-      return {
-        ...entry,
-        bullets: restoredBullets,
-        description:
-          restoredBullets.length > 0
-            ? restoredBullets.join("\n")
-            : (origEntry.description || "").trim() || null,
-      };
-    });
-
-    return {
-      ...cs,
-      entries: nextEntries,
-    };
-  });
-
-  return {
-    ...tailoredResume,
-    summary: nextSummary,
-    skills:
-      nextSkills.length > 0
-        ? nextSkills
-        : (baseResume.skills || []).slice(0, 15),
-    experience: nextExperience,
-    projects: nextProjects,
-    custom_sections: nextCustomSections,
-  };
+  return { resume: changeItems(cleaned, changes), dropped };
 }

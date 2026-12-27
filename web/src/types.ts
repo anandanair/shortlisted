@@ -428,18 +428,34 @@ export interface CurationPlan {
   selected_skills: string[];
   missing_skills_acknowledged: string[];
   experience_guidance: RoleGuidance[];
+  /** What the fact check had to take out of this resume. Written by code, not by the AI. */
+  fact_check?: { dropped: DroppedBullet[] };
+}
+
+export interface DroppedBullet {
+  /** The job, project or section it was in. */
+  where: string;
+  text: string;
+  /** Plain words, shown to the user. */
+  reason: string;
 }
 
 export type TailoringViolationCode =
   | "unheld_target_title_claim"
   | "missing_skill_leak"
-  | "tenure_stack_fusion";
+  | "tenure_stack_fusion"
+  | "unsupported_number"
+  | "unsupported_name";
 
 export interface TailoringViolation {
   code: TailoringViolationCode;
   field: "summary" | "skills" | "experience" | "projects" | "custom_sections";
   detail: string;
   matched_term?: string;
+  /** The exact piece, e.g. "experience.0.bullets.2" (see tailoring/fact-check/items.ts). */
+  item_id?: string;
+  /** The job or project the fact does belong to. */
+  found_in?: string;
 }
 
 export interface TailoringAuditResult {

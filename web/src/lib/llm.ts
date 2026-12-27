@@ -1,6 +1,7 @@
 import {
   Resume,
   CurationPlan,
+  DroppedBullet,
   CoverLetterTone,
   ScoreBreakdown,
   OutreachVariants,
@@ -22,10 +23,12 @@ import {
 import {
   validateAndHealResume,
   auditTailoredResumeGrounding,
-  applyDeterministicSafeFallback,
+  dropWrongItems,
   getVerifiedMissingSkills,
+  jobRef,
   type TailoredResumePayload,
 } from "./resume-tailor-guardrails";
+import { changeItems, listItems } from "./tailoring/fact-check";
 import {
   DEFAULT_TAILORING_PREFERENCES,
   normalizeLinksList,
@@ -43,7 +46,7 @@ export {
   callLLMWithResult,
   validateAndHealResume,
   auditTailoredResumeGrounding,
-  applyDeterministicSafeFallback,
+  dropWrongItems,
   type CallLLMOptions,
   type LLMResult,
   type ThinkingMode,
@@ -319,6 +322,11 @@ export function extractJsonFromText(text: string): any {
   }
 }
 
+export interface TailorOptions {
+  /** Another model of the same provider, to compare models. Otherwise the one in Settings. */
+  model?: string;
+}
+
 /**
  * Stage 1: The Strategist
  * Analyzes the Target Job Description against the Master Base Resume to build a grounded Curation Plan:
@@ -380,6 +388,7 @@ export async function curateResumeStrategy(
     description: string;
   },
   preferences?: Partial<TailoringPreferences> | null,
+  options: TailorOptions = {},
 ): Promise<CurationPlan> {
   const effectivePrefs = resolveEffectiveTailoringPreferences(baseResume, preferences);
   const { hiddenSections } = resolveResumeSectionConfig(baseResume);
@@ -490,6 +499,7 @@ Return valid JSON matching this schema:
 }`;
 
   const raw = await callLLM({
+    modelOverride: options.model,
     prompt,
     systemPrompt,
     temperature: 0.3,
@@ -570,6 +580,7 @@ export async function writeTailoredResumeContent(
   },
   curationPlan: CurationPlan,
   preferences?: Partial<TailoringPreferences> | null,
+  options: TailorOptions = {},
 ): Promise<any> {
   const effectivePrefs = resolveEffectiveTailoringPreferences(baseResume, preferences);
   const { hiddenSections } = resolveResumeSectionConfig(baseResume);
@@ -630,6 +641,7 @@ ${toneDirective}${customGuidanceLine}
 PRINCIPLES OF HIGH-IMPACT, TRUTHFUL RESUME WRITING:
 1. AUTHENTICITY & GROUNDING:
    - Every claim, role identity, tenure, metric, scope/scale, credential, and tool MUST come directly from the candidate's Master Resume. Never invent metrics, tools, credentials, scope adjectives, or responsibilities.${skillGapGuardrail}
+   - Each role, project and entry stands on its own: use only the numbers and tools written under that same entry. Never move them from one entry to another.
    - Write in crisp, implied first-person resume voice (no personal pronouns like I/my/he/she/they, no candidate names, and never mention any hiring organization name).
 
 2. TRUTHFUL BRIDGE EXECUTIVE SUMMARY (2-3 Sentences):
@@ -676,8 +688,8 @@ ${JSON.stringify(curationPlan.experience_guidance, null, 2)}
 Candidate's Original Summary:
 ${baseResume.summary || "N/A"}
 
-Candidate's Original Experience (Keep job_title, company, location, dates identical; honor target_bullets per role in experience_guidance, rewriting description into newline-separated impactful bullet points without bullet symbols or dashes):
-${JSON.stringify(visibleExperiences, null, 2)}
+Candidate's Original Experience (Keep ref, job_title, company, location, dates identical; honor target_bullets per role in experience_guidance, rewriting description into newline-separated impactful bullet points without bullet symbols or dashes):
+${JSON.stringify(visibleExperiences.map((e, i) => ({ ref: jobRef(i), ...e })), null, 2)}
 
 Selected Projects to Tailor (Keep name & technologies identical; rewrite description into 2-3 newline-separated impactful bullet points without bullet symbols or dashes):
 ${JSON.stringify(withoutUrls(filteredProjects), null, 2)}
@@ -693,6 +705,7 @@ Return valid JSON matching this exact structure:
   "skills": string[],
   "experience": [
     {
+      "ref": string,
       "job_title": string,
       "company": string,
       "location": string,
@@ -729,6 +742,7 @@ Return valid JSON matching this exact structure:
 }`;
 
   const raw = await callLLM({
+    modelOverride: options.model,
     prompt,
     systemPrompt,
     temperature: 0.3,
@@ -742,57 +756,55 @@ Return valid JSON matching this exact structure:
 }
 
 /**
- * Stage 2.5c: Conditional Targeted Repair Pass
- * Triggered ONLY when auditTailoredResumeGrounding detects an unheld title claim,
- * tenure-stack fusion, or leaked missing skill. Fixes only the offending fields.
+ * Stage 2.5c: one AI call that corrects only the pieces the audit found, each next to the part of
+ * the master it may use. Pieces it can't correct stay as they are, for the next audit to take out.
  */
-async function repairTailoredResumeContent(
+async function fixWrongItems(
   baseResume: Resume,
   tailoredResume: TailoredResumePayload,
   curationPlan: CurationPlan,
   audit: ReturnType<typeof auditTailoredResumeGrounding>,
   jobDetails: { job_title: string; company: string },
-): Promise<any> {
-  const violatedFields = new Set(audit.violations.map((v) => v.field));
-  const needsSummary = violatedFields.has("summary");
-  const needsExperience = violatedFields.has("experience");
-  const needsProjects = violatedFields.has("projects");
-  const needsCustomSections = violatedFields.has("custom_sections");
-
-  if (!needsSummary && !needsExperience && !needsProjects && !needsCustomSections) {
-    return tailoredResume;
-  }
+  options: TailorOptions = {},
+): Promise<TailoredResumePayload> {
+  const wrong = listItems(baseResume, tailoredResume).filter((item) =>
+    audit.violations.some((v) => v.item_id === item.id),
+  );
+  if (wrong.length === 0) return tailoredResume;
 
   const verifiedMissing = getVerifiedMissingSkills(baseResume, curationPlan);
+  const sources = [...new Set(wrong.map((item) => item.source?.text ?? ""))];
   const systemPrompt = `You are a strict resume fact-checker and editor across all industries.
-Fix ONLY the specific truthfulness violations flagged below while preserving everything else verbatim.
+Correct ONLY the listed pieces of a resume. Each has its problems and the source text it must be based on.
 RULES:
-1. Open the summary with the candidate's real primary identity ('${curationPlan.verified_primary_identity}')—never claim an unheld target job title ('${jobDetails.job_title}').
-2. Never attach total career years (e.g. "5+ years") to skills, systems, or methodologies used only in recent roles, rotations, or projects. Separate primary tenure from hands-on/project work cleanly (use ", while applying..." or a second sentence).
-3. Remove any acknowledged missing skills: ${verifiedMissing.join(", ") || "None"}.
-4. Write in implied first-person resume voice without mentioning any hiring organization name.`;
+1. Use only facts, numbers and tools written in the piece's own source. Take out or replace whatever the problems name. Never swap in another number or tool that isn't in the source.
+2. Keep the rest of the piece, its length and its relevance to the target role.
+3. The summary opens with a job title the candidate really held, never '${jobDetails.job_title}' unless they held it. Never attach total career years to skills used only in recent roles or projects.
+4. Never mention these missing skills: ${verifiedMissing.join(", ") || "none"}.
+5. Write in implied first-person resume voice, without naming the company that is hiring.
+6. Return text null for a piece that has nothing true left to say.`;
 
-  const payloadToFix: Record<string, any> = {};
-  if (needsSummary) payloadToFix.summary = tailoredResume.summary;
-  if (needsExperience) payloadToFix.experience = tailoredResume.experience;
-  if (needsProjects) payloadToFix.projects = withoutUrls(tailoredResume.projects);
-  if (needsCustomSections) payloadToFix.custom_sections = customSectionsWithoutUrls(tailoredResume.custom_sections);
+  const prompt = `Target Role (for relevance only): ${jobDetails.job_title}
 
-  const prompt = `Detected Grounding Violations:
-${audit.violations.map((v) => `- [${v.code}] (${v.field}): ${v.detail}`).join("\n")}
+Sources:
+${sources.map((text, i) => `[source_${i + 1}]\n${text}`).join("\n\n")}
 
-Verified Primary Identity Anchor: ${curationPlan.verified_primary_identity}
-Tenure & Stack Provenance Boundaries:
-${(curationPlan.tenure_vs_stack_boundary || []).map((b) => `- ${b}`).join("\n") || "Use Master Resume dates strictly."}
-Original Master Summary:
-${baseResume.summary || "N/A"}
+Pieces to correct:
+${JSON.stringify(
+  wrong.map((item) => ({
+    id: item.id,
+    source: `source_${sources.indexOf(item.source?.text ?? "") + 1}`,
+    problems: audit.violations.filter((v) => v.item_id === item.id).map((v) => v.detail),
+    text: item.text,
+  })),
+  null,
+  2,
+)}
 
-Content to Repair:
-${JSON.stringify(payloadToFix, null, 2)}
-
-Return strictly valid JSON containing ONLY the repaired key(s) (${Object.keys(payloadToFix).join(", ")}).`;
+Return strictly valid JSON: { "items": [{ "id": string, "text": string | null }] }`;
 
   const raw = await callLLM({
+    modelOverride: options.model,
     prompt,
     systemPrompt,
     temperature: 0.2,
@@ -802,28 +814,21 @@ Return strictly valid JSON containing ONLY the repaired key(s) (${Object.keys(pa
     jsonMode: true,
   });
 
-  const repaired = extractJsonFromText(raw);
-  return {
-    ...tailoredResume,
-    ...(needsSummary && typeof repaired.summary === "string"
-      ? { summary: repaired.summary }
-      : {}),
-    ...(needsExperience && Array.isArray(repaired.experience)
-      ? { experience: repaired.experience }
-      : {}),
-    ...(needsProjects && Array.isArray(repaired.projects)
-      ? { projects: repaired.projects }
-      : {}),
-    ...(needsCustomSections && Array.isArray(repaired.custom_sections)
-      ? { custom_sections: repaired.custom_sections }
-      : {}),
-  };
+  const asked = new Set(wrong.map((item) => item.id));
+  const fixed = new Map<string, string>();
+  const parsed = extractJsonFromText(raw);
+  for (const item of Array.isArray(parsed?.items) ? parsed.items : []) {
+    if (!asked.has(item?.id) || typeof item.text !== "string") continue;
+    const text = item.text.replace(/\s*\n\s*/g, " ").trim();
+    if (text.length >= 15) fixed.set(item.id, text);
+  }
+  return changeItems(tailoredResume, fixed);
 }
 
 /**
  * Multi-Stage Orchestrator for Resume Customization.
  * Coordinates Stage 1 (Grounded Strategist), Stage 2 (Decoupled Copywriter),
- * Stage 2.5a (Structural Healing), Stage 2.5b (Grounding Audit), and conditional Repair/Fallback.
+ * Stage 2.5a (Structural Healing), Stage 2.5b (Grounding Audit), and then fixing or dropping what is wrong.
  * Callers immediately execute Stage 3 (scoring again with the sorter, see scoring/score-one.ts).
  * Maintains 100% backward-compatible signature.
  */
@@ -836,6 +841,7 @@ export async function customizeResumeWithLLM(
     description: string;
   },
   preferences?: Partial<TailoringPreferences> | null,
+  options: TailorOptions = {},
 ): Promise<
   TailoredResumePayload & {
     curation_plan: CurationPlan;
@@ -846,7 +852,7 @@ export async function customizeResumeWithLLM(
   console.log(
     `  [ResumeTailor] Stage 1/3: Formulating grounded Curation Plan (${effectivePrefs.target_length}, ${effectivePrefs.focus_tone})...`,
   );
-  const curationPlan = await curateResumeStrategy(baseResume, jobDetails, effectivePrefs);
+  const curationPlan = await curateResumeStrategy(baseResume, jobDetails, effectivePrefs, options);
   console.log(
     `  [ResumeTailor] ✓ Curation Plan ready (${curationPlan.role_fit_type}): Identity="${curationPlan.verified_primary_identity}" | ` +
       `Projects: ${curationPlan.selected_project_names.join(", ") || "None"} | ` +
@@ -864,6 +870,7 @@ export async function customizeResumeWithLLM(
     jobDetails,
     curationPlan,
     effectivePrefs,
+    options,
   );
 
   console.log(
@@ -882,53 +889,39 @@ export async function customizeResumeWithLLM(
     jobDetails,
   );
 
+  let dropped: DroppedBullet[] = [];
   if (!initialAudit.passed) {
+    const pieces = (audit: typeof initialAudit) => new Set(audit.violations.map((v) => v.item_id ?? v.field)).size;
+    const found = pieces(initialAudit);
     console.warn(
-      `  [ResumeTailor] ⚠ Grounding audit flagged ${initialAudit.violations.length} violation(s): ` +
-        initialAudit.violations.map((v) => `${v.code}(${v.field})`).join(", ") +
-        `. Triggering conditional repair pass...`,
+      `  [ResumeTailor] ⚠ The check found ${found} wrong piece(s): ` +
+        initialAudit.violations.map((v) => `${v.code}(${v.item_id ?? v.field})`).join(", ") +
+        `. Asking the AI to correct them...`,
     );
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
     try {
-      const repairedRaw = await repairTailoredResumeContent(
+      validatedResume = await fixWrongItems(
         baseResume,
         validatedResume,
         curationPlan,
         initialAudit,
         jobDetails,
+        options,
       );
-      validatedResume = validateAndHealResume(
-        baseResume,
-        repairedRaw,
-        curationPlan,
-      );
-    } catch (repairErr: any) {
-      console.warn(
-        `  [ResumeTailor] ⚠ Conditional repair call failed (${repairErr?.message || repairErr}); applying deterministic fallback.`,
-      );
+    } catch (fixErr: any) {
+      console.warn(`  [ResumeTailor] ⚠ Correcting failed (${fixErr?.message || fixErr}); taking the wrong pieces out.`);
     }
 
-    const postRepairAudit = auditTailoredResumeGrounding(
-      baseResume,
-      validatedResume,
-      curationPlan,
-      jobDetails,
-    );
-    if (!postRepairAudit.passed) {
-      console.warn(
-        `  [ResumeTailor] ⚠ Post-repair audit still flagged ${postRepairAudit.violations.length} violation(s); applying deterministic safe fallback.`,
-      );
-      validatedResume = applyDeterministicSafeFallback(
-        baseResume,
-        validatedResume,
-        curationPlan,
-        postRepairAudit,
-        jobDetails,
-      );
-    } else {
-      console.log(`  [ResumeTailor] ✓ Conditional repair resolved all grounding violations.`);
+    const secondAudit = auditTailoredResumeGrounding(baseResume, validatedResume, curationPlan, jobDetails);
+    if (!secondAudit.passed) {
+      const result = dropWrongItems(baseResume, validatedResume, curationPlan, secondAudit, jobDetails);
+      validatedResume = result.resume;
+      dropped = result.dropped;
     }
+    console.log(
+      `  [ResumeTailor] ✓ Wrong pieces: ${found} found, ${pieces(secondAudit)} still wrong after correcting, ${dropped.length} bullet(s) removed.`,
+    );
   }
 
   console.log(
@@ -937,7 +930,7 @@ export async function customizeResumeWithLLM(
 
   return {
     ...validatedResume,
-    curation_plan: curationPlan,
+    curation_plan: dropped.length > 0 ? { ...curationPlan, fact_check: { dropped } } : curationPlan,
     tailoring_preferences: effectivePrefs,
   };
 }
@@ -1043,6 +1036,7 @@ ${
         },
         curationPlan,
         { job_title: jobDetails.job_title },
+        { facts: false },
       );
       if (!check.passed) {
         throw new Error(
