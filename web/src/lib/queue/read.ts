@@ -38,7 +38,7 @@ const fromCompanyPage = (details: SingleAtsJobDetails, job: ClaimedJob): Scraped
   level: "Not specified",
   provider: details.provider,
   description: details.description,
-  posted_at: job.posted_at ?? job.found_at,
+  posted_at: job.posted_at,
   workplace_type: details.workplace_type,
   application_url: details.application_url,
 });

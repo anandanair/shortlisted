@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { HONEST_JOB_DATA_SQL } from "./sql/honest-job-data";
 import { JOB_QUEUE_SQL } from "./sql/job-queue";
 import { MAYBE_JOBS_SQL } from "./sql/maybe-jobs";
 import { MAYBE_SINCE_SQL } from "./sql/maybe-since";
@@ -1045,6 +1046,16 @@ ON CONFLICT DO NOTHING;`,
 
 INSERT INTO "public"."schema_migrations" ("version")
 VALUES ('20261226_05_maybe_since')
+ON CONFLICT DO NOTHING;`,
+  },
+  {
+    id: "20261227_01_honest_job_data",
+    title: "Posting Dates and Company Names",
+    description: "Removes posting dates that were guessed, and finds the same job when a company's name is spelled another way.",
+    sql: `${HONEST_JOB_DATA_SQL}
+
+INSERT INTO "public"."schema_migrations" ("version")
+VALUES ('20261227_01_honest_job_data')
 ON CONFLICT DO NOTHING;`,
   },
 ];

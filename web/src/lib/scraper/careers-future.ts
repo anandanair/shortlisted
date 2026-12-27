@@ -49,6 +49,8 @@ interface CFJobDetailResponse {
     };
   };
   metadata?: {
+    /** The date the site shows. Newer than createdAt when the job was posted again. */
+    newPostingDate?: string;
     createdAt?: string;
   };
 }
@@ -229,7 +231,7 @@ export async function fetchCareersFutureJobDetails(
       level: jobData.positionLevels?.[0]?.position || "Not applicable",
       provider: "careers_future",
       description: markdown,
-      posted_at: jobData.metadata?.createdAt || new Date().toISOString(),
+      posted_at: jobData.metadata?.newPostingDate || jobData.metadata?.createdAt || null,
       salary_min: jobData.salary?.minimum ? Number(jobData.salary.minimum) : null,
       salary_max: jobData.salary?.maximum ? Number(jobData.salary.maximum) : null,
       salary_currency: "SGD",

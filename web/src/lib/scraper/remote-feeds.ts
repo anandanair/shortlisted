@@ -25,7 +25,7 @@ function toScrapedJob(item: RemoteOkItem): ScrapedJob {
     level: "Not specified",
     provider: "remote_ok",
     description: convertHtmlToMarkdown(item.description || "") || `${title} at ${company}`,
-    posted_at: item.date || new Date().toISOString(),
+    posted_at: item.date || null,
     salary_min: typeof item.salary_min === "number" ? item.salary_min : null,
     salary_max: typeof item.salary_max === "number" ? item.salary_max : null,
     salary_currency: item.salary_min || item.salary_max ? "USD" : null,

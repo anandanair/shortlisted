@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { startOfTodayIso } from "@/lib/daily-limits";
+import { companyKey } from "@/lib/scraper/company-key";
 import type { ScrapedJob } from "@/lib/scraper/types";
 import type { AddResult, ClaimedJob, JobOutcome, Listing, QueueRow, QueueSource, WaitingJob } from "./types";
 
@@ -56,6 +57,7 @@ export async function addListings(supabase: SupabaseClient, source: QueueSource,
       listing_id: l.listingId,
       title: l.title,
       company: l.company,
+      company_key: l.company ? companyKey(l.company) : null,
       location: l.location,
       url: l.url,
       posted_at: l.postedAt,

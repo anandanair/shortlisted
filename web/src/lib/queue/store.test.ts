@@ -51,6 +51,16 @@ describe("adding jobs", () => {
     expect((await addListings(supabase, "careers_future", [repost])).repeats).toEqual(["9"]);
   });
 
+  it("doesn't queue a repost under another spelling of the company", async () => {
+    const at = (id: string, company: string) => listing(id, { title: "Ward Nurse", company });
+    await addListings(supabase, "linkedin", [at("1", "City Hospital Pte. Ltd.")]);
+    expect((await addListings(supabase, "careers_future", [at("2", "CITY HOSPITAL")])).repeats).toEqual(["2"]);
+    // Added by an older version, which sends no key.
+    await db.exec("UPDATE job_queue SET company = 'City Hospital', company_key = NULL");
+    expect((await addListings(supabase, "careers_future", [at("3", "City Hospital (Singapore) Pte Ltd")])).repeats).toEqual(["3"]);
+    expect((await addListings(supabase, "careers_future", [at("4", "City Hospital Group")])).added).toEqual(["4"]);
+  });
+
   it("queues a company's openings in different places, but not twice in one place", async () => {
     const [dublin, singapore, again] = [listing("1", { location: "Dublin" }), listing("2", { location: "Singapore" }), listing("3", { location: "singapore " })].map(
       (job) => ({ ...job, title: "Office Cook" })
