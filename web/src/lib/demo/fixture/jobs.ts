@@ -246,6 +246,7 @@ export const HERO_JOB_SPECS: JobSpec[] = [
     workplace: "remote",
     provider: "ashby",
     scrapedHoursAgo: 20,
+    postedHoursAgo: 24 * 17,
     resumeScore: 88,
     dreamScore: 91,
     salary: { min: 185000, max: 225000, currency: "USD", period: "year" },
@@ -290,6 +291,7 @@ export const HERO_JOB_SPECS: JobSpec[] = [
     workplace: "remote",
     provider: "remote_ok",
     scrapedHoursAgo: 30,
+    postedHoursAgo: 24 * 36,
     resumeScore: 81,
     dreamScore: 84,
     salary: { min: 120000, max: 150000, currency: "USD", period: "year" },
@@ -605,6 +607,8 @@ export function buildFillerJobs(clock: DemoClock, count = 72): DemoJobRow[] {
   const rand = seededRandom(20261221);
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)];
   const rows: DemoJobRow[] = [];
+  // Some sites give no date, and some jobs were up for weeks before they were found.
+  const postedAt = (i: number, hoursAgo: number) => (i % 9 === 3 ? null : clock.hoursAgo(hoursAgo + (i % 7 === 5 ? 24 * 18 : i % 11 === 6 ? 24 * 40 : 0)));
   for (let i = 0; i < count; i++) {
     const company = FILLER_COMPANIES[i % FILLER_COMPANIES.length];
     const title = pick(FILLER_TITLES);
@@ -649,7 +653,7 @@ export function buildFillerJobs(clock: DemoClock, count = 72): DemoJobRow[] {
       is_interested: LIKED.has(i) ? true : !maybe && !unscored && rand() < 0.12 ? false : null,
       customized_resume_id: null,
       provider,
-      posted_at: clock.hoursAgo(scrapedHoursAgo + Math.round(rand() * 48)),
+      posted_at: postedAt(i, scrapedHoursAgo + Math.round(rand() * 48)),
       follow_up_at: null,
       next_event_at: null,
       next_event_label: null,

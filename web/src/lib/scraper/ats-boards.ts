@@ -6,7 +6,7 @@ interface GreenhouseJobItem {
   location?: { name?: string };
   absolute_url?: string;
   content?: string;
-  updated_at?: string;
+  first_published?: string;
 }
 
 interface LeverJobItem {
@@ -70,12 +70,12 @@ const COMPANY_PAGE_SITES: {
     prefix: "gh",
     url: (slug) => `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs`,
     read: (body, slug) =>
-      ((body?.jobs ?? []) as (GreenhouseJobItem & { first_published?: string })[]).map((j) => ({
+      ((body?.jobs ?? []) as GreenhouseJobItem[]).map((j) => ({
         id: j.id,
         title: j.title,
         location: j.location?.name?.trim() || null,
         url: j.absolute_url || `https://boards.greenhouse.io/${slug}/jobs/${j.id}`,
-        posted_at: j.first_published || j.updated_at || null,
+        posted_at: j.first_published || null, // updated_at changes with every edit
       })),
   },
   {

@@ -12,7 +12,7 @@ import Points from "@/components/phone/Points";
 import PhoneHeader, { PhoneActionBar, phonePrimary, useGoBack } from "@/components/phone/PhoneHeader";
 import { getCompanyAvatarClass, getCompanyInitials } from "@/lib/applied-status";
 import { markHomeChanged, sortedJobs } from "@/lib/home-refresh";
-import { realValue, shortSalary } from "@/lib/job-format";
+import { postedAge, realValue, shortSalary } from "@/lib/job-format";
 import { DRAG_START_PX, swipeAction, type SwipeAction } from "@/lib/swipe";
 import { reasonsAgainst, reasonsFor } from "@/lib/scoring/explained";
 
@@ -194,6 +194,7 @@ function SortCard({
   const reasons = reasonsFor(job).slice(0, 3);
   const gaps = reasonsAgainst(job).slice(0, 2);
   const facts = [realValue(job.location), realValue(job.workplace_type), shortSalary(job)].filter(Boolean);
+  const age = postedAge(job.posted_at);
 
   const release = (e: React.PointerEvent<HTMLElement>, cancelled: boolean) => {
     const from = start.current;
@@ -286,6 +287,7 @@ function SortCard({
       </h2>
       <p className="mt-1 text-base font-medium text-foreground-secondary">{job.company}</p>
       {facts.length > 0 && <p className="mt-1 text-sm capitalize text-muted-foreground">{facts.join(" · ")}</p>}
+      {age && <p className={`mt-1 text-sm ${age.old ? "text-warning" : "text-muted-foreground"}`}>{age.text}</p>}
 
       <div className="mt-5 flex flex-col gap-5">
         <LimitNotes job={job} large />

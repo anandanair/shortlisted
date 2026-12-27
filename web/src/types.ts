@@ -12,6 +12,8 @@ export interface Job {
   resume_score?: number;
   notes?: string;
   scraped_at: string;
+  /** When the site says it was posted. Empty when it doesn't say; never guessed. */
+  posted_at?: string | null;
   last_checked: string;
   job_state: string;
   resume_score_stage: string;

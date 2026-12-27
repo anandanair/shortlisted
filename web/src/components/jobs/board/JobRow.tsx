@@ -3,7 +3,7 @@
 import { forwardRef } from "react";
 import { FileCheck2, ListPlus, Loader2, Mail, ThumbsDown } from "lucide-react";
 import type { Job } from "@/types";
-import { realValue, shortSalary } from "@/lib/job-format";
+import { postedAge, realValue, shortSalary } from "@/lib/job-format";
 import { isMaybe, leavesText } from "@/lib/jobs/maybe";
 import { getCompanyAvatarClass, getCompanyInitials } from "@/lib/applied-status";
 import { isBeingWritten, type ResumeStage } from "@/lib/tailoring/stage";
@@ -36,6 +36,7 @@ const JobRow = forwardRef<HTMLLIElement, JobRowProps>(function JobRow({ job, sel
   const hasResume = Boolean(job.customized_resume_id || job.customized_resumes);
   const hasLetter = Array.isArray(job.cover_letters) ? job.cover_letters.length > 0 : Boolean(job.cover_letters?.id);
   const salary = shortSalary(job);
+  const age = postedAge(job.posted_at);
 
   return (
     <li ref={ref} className="group relative">
@@ -88,6 +89,15 @@ const JobRow = forwardRef<HTMLLIElement, JobRowProps>(function JobRow({ job, sel
             )}
             {salary && (
               <span className="rounded-full bg-surface-raised px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{salary}</span>
+            )}
+            {age && (
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                  age.old ? "bg-warning-soft text-warning-soft-foreground" : "bg-surface-raised text-muted-foreground"
+                }`}
+              >
+                {age.text}
+              </span>
             )}
             {hasResume && (
               <span className="inline-flex items-center gap-0.5 rounded-full bg-success-soft px-1.5 py-0.5 text-[10px] font-semibold text-success-soft-foreground">

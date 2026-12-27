@@ -1,4 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { companyKey } from "./company-key";
 import { ScrapedJob, LinkedInConfig, CareersFutureConfig } from "./types";
 import { Resume } from "@/types";
 import { resolveGeoLocation } from "../setup/geoLocations";
@@ -135,7 +136,7 @@ export interface ExistingJobsCache {
 }
 
 export function makeCompanyTitleKey(company: string, title: string): string {
-  return `${company.trim().toLowerCase()}:::${title.trim().toLowerCase()}`;
+  return `${companyKey(company)}:::${title.trim().toLowerCase()}`;
 }
 
 /**

@@ -6,17 +6,10 @@ import { withTelemetry, TelemetryContext } from "../src/lib/telemetry";
 import { rollUpOldSightings } from "../src/lib/sightings/retention";
 import { createStepReporter } from "../src/lib/activity/stepProgress";
 import { IMPIT_FIX_HINT, ImpersonationUnavailableError } from "../src/lib/impit-client";
+import { linkedInJobState } from "../src/lib/scraper/linkedin-page";
 import { LinkedInRunGuard, guardedLinkedInFetch } from "../src/lib/scraper/linkedin-transport";
 import { getCooldown } from "../src/lib/scraper/cooldowns";
 import { linkedInPushedBackOn, localDay } from "../src/lib/queue/linkedin-limit";
-
-const INACTIVE_KEYWORDS = [
-  "this job is no longer available",
-  "job is closed",
-  "no longer accepting applications",
-  "position has been filled",
-  "posting has closed",
-];
 
 /**
  * LinkedIn checks for one run: stop at the first rate limit / block instead of firing every
@@ -130,11 +123,7 @@ async function checkJobActive(
     if (result.state === "not_found") {
       return false;
     }
-    const html = result.html.toLowerCase();
-    if (INACTIVE_KEYWORDS.some((keyword) => html.includes(keyword))) {
-      return false;
-    }
-    return true;
+    return linkedInJobState(result.html, result.finalUrl, jobId.trim()) === "open";
   } catch (err: any) {
     if (err instanceof ImpersonationUnavailableError) {
       linkedin.disabledReason = "browser impersonation (impit) could not load";

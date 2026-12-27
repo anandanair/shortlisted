@@ -47,12 +47,12 @@ The new scores come from the sorter, so they can't be compared one to one with t
 
 Bugs that hurt match quality today. None depend on the bigger work.
 
-- [ ] Stop inventing posting dates (`posted_at || now`). Leave unknown dates empty and handle that in sorting and badges (S6)
-- [ ] Greenhouse: use the first-published date if the API gives one, not `updated_at` (S6)
-- [ ] `normalizeCompany()` in the duplicate key, so "Acme Pte. Ltd." and "Acme" are one company (S8)
-- [ ] LinkedIn closed check: look only at the top card, and confirm the job ID after redirects (S9)
-- [ ] Remove the non-tech title filter on company boards (`NON_TECH_REGEX`). It drops jobs for non-tech users
-- [ ] "Posted N weeks ago" chip on job cards
+- [x] Stop inventing posting dates (`posted_at || now`). Leave unknown dates empty and handle that in sorting and badges (S6)
+- [x] Greenhouse: use the first-published date if the API gives one, not `updated_at` (S6). `first_published` only; without it the date stays empty
+- [x] `normalizeCompany()` in the duplicate key, so "Acme Pte. Ltd." and "Acme" are one company (S8). `companyKey()` in the end: legal forms only, "Group" and "Holdings" stay
+- [x] LinkedIn closed check: look only at the top card, and confirm the job ID after redirects (S9)
+- [x] Remove the non-tech title filter on company boards (`NON_TECH_REGEX`). It drops jobs for non-tech users
+- [x] "Posted N weeks ago" chip on job cards, from two weeks on
 
 **Done when:** no invented dates, no duplicates from company-name spelling, non-tech jobs reach scoring.
 
@@ -105,7 +105,7 @@ Replace the 5 fixed titles with a plan built from the resume and what the user s
 - [x] Plan versions saved, with suggested changes shown before and after, change history and undo
 - [x] Existing users review a pre-filled draft before daily runs continue
 - [x] One-off script: re-score about 100 baseline jobs with the new score
-- [ ] Find, sort, read, show: a job queue filled and read through the day, a fast AI that scores every post, daily goals per site, a Maybe tab, and explanations only when a job is opened (design agreed 2026-12-25: [phase-2-job-queue.md](phase-2-job-queue.md))
+- [x] Find, sort, read, show: a job queue filled and read through the day, a fast AI that scores every post, daily goals per site, a Maybe tab, and explanations only when a job is opened (design agreed 2026-12-25: [phase-2-job-queue.md](phase-2-job-queue.md))
 
 **Done when:** every run comes from a plan version, and Phase 1 totals are recorded per direction and per search word.
 

@@ -44,6 +44,7 @@ import { emitHabitChanged } from "@/lib/habit-events";
 import { markJobApplied, recordApply, tailorResume, undoJobApplied, withTailoredResume } from "@/lib/apply/actions";
 import { setGoneFromList, updateRememberedJob } from "@/lib/jobs-list-memory";
 import { jobFormUrl } from "@/lib/apply/job-link";
+import { postedOn } from "@/lib/job-format";
 
 export interface JobDetailViewProps {
   initialJob: Job;
@@ -410,8 +411,10 @@ export default function JobDetailView({
   // Some sources store "Not specified" instead of leaving a field empty.
   const real = (v: string | null | undefined) => (v && !/^not (specified|applicable)$/i.test(v.trim()) ? v : null);
 
+  const posted = postedOn(job.posted_at);
   const foundLine =
     (job.provider === "imported" ? providerName : `From ${providerName}`) +
+    (posted ? ` · ${posted}` : "") +
     (found && !isNaN(found.getTime())
       ? ` · found ${found.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
       : "");
