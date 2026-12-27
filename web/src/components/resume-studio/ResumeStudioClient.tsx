@@ -699,6 +699,13 @@ export default function ResumeStudioClient({
                 onClick={() => {
                   setActiveTab(id);
                   if (viewMode === "preview") setViewMode("split");
+                  const url = new URL(window.location.href);
+                  if (id === "style") {
+                    url.searchParams.set("tab", "style");
+                  } else {
+                    url.searchParams.delete("tab");
+                  }
+                  window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
                 }}
                 className={segmentItem(activeTab === id && viewMode !== "preview")}
               >
@@ -798,22 +805,8 @@ export default function ResumeStudioClient({
                 : "lg:col-span-6 xl:col-span-7"
           } max-lg:h-[75dvh] lg:h-full flex flex-col min-h-0 rounded-2xl border border-border/70 bg-muted/40 overflow-hidden`}
         >
-          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 sm:p-4 space-y-3 pb-24">
-            {activeTab === "content" && (
-              <ResumeFormFields
-                key={formRevision}
-                formData={formData}
-                updateField={updateField}
-                updateNestedField={updateNestedField}
-                updateLinkField={updateLinkField}
-                addArrayItem={addArrayItem}
-                removeArrayItem={removeArrayItem}
-                moveArrayItem={moveArrayItem}
-                editorMode="master"
-              />
-            )}
-
-            {activeTab === "style" && (
+          {activeTab === "style" ? (
+            <div className="flex-1 min-h-0 flex flex-col">
               <ResumeStyleSidebar
                 theme={theme}
                 onThemeChange={setTheme}
@@ -826,8 +819,22 @@ export default function ResumeStudioClient({
                 isSavingPersona={isSavingPreset}
                 showPersonaManagement={true}
               />
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 sm:p-4 space-y-3 pb-24">
+              <ResumeFormFields
+                key={formRevision}
+                formData={formData}
+                updateField={updateField}
+                updateNestedField={updateNestedField}
+                updateLinkField={updateLinkField}
+                addArrayItem={addArrayItem}
+                removeArrayItem={removeArrayItem}
+                moveArrayItem={moveArrayItem}
+                editorMode="master"
+              />
+            </div>
+          )}
         </div>
 
         {/* Live preview */}

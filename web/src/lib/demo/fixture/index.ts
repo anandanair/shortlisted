@@ -437,8 +437,8 @@ export function buildDemoFixture(now: Date = new Date()): DemoFixture {
     resume_style_settings: [
       {
         id: demoUuid("style", 1),
-        name: "Modern Tech",
-        preset: "modern_tech",
+        name: "Pure Monochrome",
+        preset: "pure_monochrome",
         is_active: true,
         theme_config: DEFAULT_THEME_CONFIG,
         created_at: clock.daysAgo(45),

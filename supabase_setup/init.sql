@@ -772,8 +772,8 @@ GRANT ALL ON TABLE "public"."base_resume" TO "service_role";
 -- --- Resume Style Settings Table ---
 CREATE TABLE IF NOT EXISTS "public"."resume_style_settings" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
-    "name" "text" NOT NULL DEFAULT 'Modern Tech',
-    "preset" "text" NOT NULL DEFAULT 'modern_tech',
+    "name" "text" NOT NULL DEFAULT 'Pure Monochrome',
+    "preset" "text" NOT NULL DEFAULT 'pure_monochrome',
     "is_active" boolean DEFAULT true,
     "theme_config" "jsonb" NOT NULL,
     "created_at" timestamp with time zone DEFAULT now(),

@@ -551,6 +551,7 @@ export const TAILORING_TONE_OPTIONS: {
 
 /**
  * Progressively tightens ATS-safe visual density to help a 2-page spillover fit on 1 page.
+ * Handles both 3-step presets and fine-grained numeric overrides cleanly.
  */
 export function computeAutoFitThemeForOnePage(theme: ResumeThemeConfig): {
   nextTheme: ResumeThemeConfig;
@@ -560,33 +561,91 @@ export function computeAutoFitThemeForOnePage(theme: ResumeThemeConfig): {
   const next: ResumeThemeConfig = JSON.parse(JSON.stringify(theme));
   const changes: string[] = [];
 
-  if (next.typography.lineSpacing === "relaxed") {
+  // Line height / spacing
+  if (typeof next.typography.lineHeight === "number") {
+    if (next.typography.lineHeight > 1.15) {
+      next.typography.lineHeight = Math.max(
+        1.1,
+        Number((next.typography.lineHeight - 0.1).toFixed(2))
+      );
+      next.typography.lineSpacing = "tight";
+      changes.push("line height");
+    }
+  } else if (next.typography.lineSpacing === "relaxed") {
     next.typography.lineSpacing = "normal";
-    changes.push("line spacing -> normal");
+    changes.push("line spacing → normal");
   } else if (next.typography.lineSpacing === "normal") {
     next.typography.lineSpacing = "tight";
-    changes.push("line spacing -> tight");
+    changes.push("line spacing → tight");
   }
 
-  if (next.layout.margins === "wide") {
+  // Margins (numeric overrides + preset)
+  const hasCustomMargins =
+    typeof next.layout.marginTopPt === "number" ||
+    typeof next.layout.marginBottomPt === "number" ||
+    typeof next.layout.marginLeftPt === "number" ||
+    typeof next.layout.marginRightPt === "number";
+
+  if (hasCustomMargins) {
+    const top = next.layout.marginTopPt ?? 32.4;
+    const bottom = next.layout.marginBottomPt ?? 32.4;
+    const left = next.layout.marginLeftPt ?? 36;
+    const right = next.layout.marginRightPt ?? 36;
+    if (top > 25.2 || bottom > 25.2 || left > 28.8 || right > 28.8) {
+      next.layout.marginTopPt = Math.max(23.4, Number((top - 7.2).toFixed(1)));
+      next.layout.marginBottomPt = Math.max(23.4, Number((bottom - 7.2).toFixed(1)));
+      next.layout.marginLeftPt = Math.max(27, Number((left - 7.2).toFixed(1)));
+      next.layout.marginRightPt = Math.max(27, Number((right - 7.2).toFixed(1)));
+      next.layout.margins = "compact";
+      changes.push("margins");
+    }
+  } else if (next.layout.margins === "wide") {
     next.layout.margins = "normal";
-    changes.push("margins -> normal");
+    changes.push("margins → normal");
   } else if (next.layout.margins === "normal") {
     next.layout.margins = "compact";
-    changes.push("margins -> compact");
+    changes.push("margins → compact");
   }
 
-  if (next.typography.fontSizeScale === "spacious") {
+  // Body font size (numeric override + preset)
+  if (typeof next.typography.bodySizePt === "number") {
+    if (next.typography.bodySizePt > 8.8) {
+      next.typography.bodySizePt = Math.max(
+        8.6,
+        Number((next.typography.bodySizePt - 0.5).toFixed(1))
+      );
+      next.typography.fontSizeScale = "compact";
+      changes.push("font size");
+    }
+  } else if (next.typography.fontSizeScale === "spacious") {
     next.typography.fontSizeScale = "normal";
-    changes.push("font size -> normal");
+    changes.push("font size → normal");
   } else if (next.typography.fontSizeScale === "normal") {
     next.typography.fontSizeScale = "compact";
-    changes.push("font size -> compact");
+    changes.push("font size → compact");
   }
 
-  if (next.layout.skillsLayout === "grid_3col" && changes.length < 2) {
+  // Vertical gaps
+  if (typeof next.layout.sectionGapPt === "number" && next.layout.sectionGapPt > 6) {
+    next.layout.sectionGapPt = Math.max(5, next.layout.sectionGapPt - 3);
+    changes.push("section gap");
+  }
+  if (typeof next.layout.entryGapPt === "number" && next.layout.entryGapPt > 5) {
+    next.layout.entryGapPt = Math.max(4, next.layout.entryGapPt - 2);
+    changes.push("entry gap");
+  }
+  if (typeof next.layout.bulletGapPt === "number" && next.layout.bulletGapPt > 1) {
+    next.layout.bulletGapPt = Math.max(0.5, Number((next.layout.bulletGapPt - 1).toFixed(1)));
+    changes.push("bullet gap");
+  }
+
+  if (
+    (next.layout.skillsLayout === "grid_3col" ||
+      next.layout.skillsLayout === "grid_2col") &&
+    changes.length < 2
+  ) {
     next.layout.skillsLayout = "inline_wrap";
-    changes.push("skills -> inline wrap");
+    changes.push("skills → inline wrap");
   }
 
   if (changes.length === 0) {

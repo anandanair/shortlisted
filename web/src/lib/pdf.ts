@@ -1,6 +1,13 @@
 import PDFDocument from "pdfkit";
 import { CustomSection, Links, Resume, ResumeThemeConfig } from "@/types";
 import { DEFAULT_THEME_CONFIG } from "@/lib/resume-presets";
+import { registerPdfFontFamily, type PdfFontSet } from "@/lib/pdf-fonts";
+import {
+  applyHeadingCase,
+  applyNameCase,
+  normalizeThemeConfig,
+  type ResolvedThemeConfig,
+} from "@/lib/resume-theme-utils";
 import {
   DEFAULT_PDF_SECTION_TITLES,
   PREDEFINED_SECTION_LABELS,
@@ -15,9 +22,15 @@ export type ResumeInput = Omit<
   "id" | "created_at" | "parsed_at" | "last_updated" | "resume_link" | "theme_config"
 >;
 
-// Letter size in points: 8.5" x 11"
-const PAGE_WIDTH = 612;
-const PAGE_HEIGHT = 792;
+interface PdfRenderCtx {
+  doc: PDFKit.PDFDocument;
+  theme: ResolvedThemeConfig;
+  bodyFonts: PdfFontSet;
+  headingFonts: PdfFontSet;
+  contentWidth: number;
+  pageWidth: number;
+  pageHeight: number;
+}
 
 // --- Abbreviation-safe sentence splitter ---
 const ABBREVIATIONS: Record<string, string> = {
@@ -76,185 +89,15 @@ function splitIntoSentences(text: string): string[] {
 function isNA(value: string | null | undefined): boolean {
   if (!value) return true;
   const upper = value.trim().toUpperCase();
-  return upper === "" || upper === "NA" || upper === "N/A" || upper === "NONE" || upper === "NULL" || upper === "UNDEFINED";
+  return (
+    upper === "" ||
+    upper === "NA" ||
+    upper === "N/A" ||
+    upper === "NONE" ||
+    upper === "NULL" ||
+    upper === "UNDEFINED"
+  );
 }
-
-// --- Font family helper ---
-function getFontFamilyNames(font: string) {
-  if (font === "Times-Roman") {
-    return {
-      regular: "Times-Roman",
-      bold: "Times-Bold",
-      italic: "Times-Italic",
-      boldItalic: "Times-BoldItalic",
-    };
-  }
-  if (font === "Courier") {
-    return {
-      regular: "Courier",
-      bold: "Courier-Bold",
-      italic: "Courier-Oblique",
-      boldItalic: "Courier-BoldOblique",
-    };
-  }
-  // Default: Helvetica
-  return {
-    regular: "Helvetica",
-    bold: "Helvetica-Bold",
-    italic: "Helvetica-Oblique",
-    boldItalic: "Helvetica-BoldOblique",
-  };
-}
-
-// --- Font sizing scale helper ---
-function getFontSizes(scale: string) {
-  if (scale === "compact") {
-    return {
-      name: 22,
-      heading: 10.5,
-      jobTitle: 10.5,
-      body: 9,
-      contact: 8.5,
-      meta: 8,
-    };
-  }
-  if (scale === "spacious") {
-    return {
-      name: 26,
-      heading: 12.5,
-      jobTitle: 12,
-      body: 10,
-      contact: 9.5,
-      meta: 9,
-    };
-  }
-  // Normal
-  return {
-    name: 24,
-    heading: 11.5,
-    jobTitle: 11.5,
-    body: 9.5,
-    contact: 9,
-    meta: 8.5,
-  };
-}
-
-// --- Margin helper ---
-function getMargins(margins: string) {
-  if (margins === "compact") {
-    return {
-      top: 25.2, // ~0.35 in
-      bottom: 25.2,
-      left: 28.8, // ~0.4 in
-      right: 28.8,
-    };
-  }
-  if (margins === "wide") {
-    return {
-      top: 43.2, // 0.6 in
-      bottom: 43.2,
-      left: 43.2,
-      right: 43.2,
-    };
-  }
-  // Normal default
-  return {
-    top: 32.4, // 0.45 in
-    bottom: 32.4,
-    left: 36.0, // 0.5 in
-    right: 36.0,
-  };
-}
-
-// --- Helper: Check if we need a new page ---
-function ensureSpace(
-  doc: PDFKit.PDFDocument,
-  neededHeight: number,
-  marginBottom: number
-) {
-  if (doc.y + neededHeight > PAGE_HEIGHT - marginBottom) {
-    doc.addPage();
-  }
-}
-
-// --- Section heading with optional horizontal rule and orphan lookahead ---
-function drawSectionHeading(
-  doc: PDFKit.PDFDocument,
-  title: string,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
-  lookaheadHeight: number = 70
-) {
-  ensureSpace(doc, lookaheadHeight, margins.bottom);
-  if (doc.y > margins.top + 5) {
-    doc.moveDown(0.4);
-  }
-
-  const headingStyle = theme.layout.headingStyle || "underline";
-
-  if (headingStyle === "left_bar") {
-    const barY = doc.y;
-    const barHeight = sizes.heading + 2;
-    doc
-      .rect(margins.left, barY + 1, 3.5, barHeight)
-      .fillColor(theme.colors.primary)
-      .fill();
-
-    doc
-      .font(fonts.bold)
-      .fontSize(sizes.heading)
-      .fillColor(theme.colors.primary)
-      .text(title, margins.left + 8, barY, { width: contentWidth - 8 });
-    doc.y = barY + barHeight + 4;
-  } else if (headingStyle === "shaded_pill") {
-    const pillY = doc.y;
-    const pillHeight = sizes.heading + 6;
-    doc
-      .rect(margins.left, pillY - 1, contentWidth, pillHeight)
-      .fillColor(theme.colors.primary)
-      .fillOpacity(0.12)
-      .fill()
-      .fillOpacity(1);
-
-    doc
-      .font(fonts.bold)
-      .fontSize(sizes.heading)
-      .fillColor(theme.colors.primary)
-      .text(title, margins.left + 6, pillY + 2, { width: contentWidth - 12 });
-    doc.y = pillY + pillHeight + 5;
-  } else if (headingStyle === "borderless") {
-    doc
-      .font(fonts.bold)
-      .fontSize(sizes.heading)
-      .fillColor(theme.colors.primary)
-      .text(title, margins.left, doc.y, { width: contentWidth });
-    doc.y += 5;
-  } else {
-    // Default: "underline"
-    doc
-      .font(fonts.bold)
-      .fontSize(sizes.heading)
-      .fillColor(theme.colors.primary)
-      .text(title, margins.left, doc.y, { width: contentWidth });
-
-    if (theme.layout.showDividers !== false) {
-      const ruleY = doc.y + 2;
-      doc
-        .moveTo(margins.left, ruleY)
-        .lineTo(PAGE_WIDTH - margins.right, ruleY)
-        .strokeColor(theme.colors.divider)
-        .lineWidth(theme.layout.dividerThickness || 1)
-        .stroke();
-      doc.y = ruleY + 6;
-    } else {
-      doc.y += 4;
-    }
-  }
-}
-
 
 /**
  * Strips leading bullet symbols, asterisks, dashes, and extra whitespace
@@ -262,93 +105,217 @@ function drawSectionHeading(
  */
 export function cleanBulletText(text: string): string {
   if (!text) return "";
-  return text.trim().replace(/^[\s•*–—◦▪‣⁃+\-]+/g, "").trim();
+  return text.trim().replace(/^[\s•*–—◦▪‣⁃▸+\-]+/g, "").trim();
 }
 
-// --- Helper: extract bullet lines safely from description ---
 function getBulletLines(description: string): string[] {
   if (description.includes("\n")) {
-    return description
-      .split("\n")
-      .map(cleanBulletText)
-      .filter(Boolean);
+    return description.split("\n").map(cleanBulletText).filter(Boolean);
   }
   return splitIntoSentences(description).map(cleanBulletText).filter(Boolean);
 }
 
-// --- Bullet point text ---
-function drawBullet(
-  doc: PDFKit.PDFDocument,
-  text: string,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number
-) {
-  const lineGap =
-    theme.typography.lineSpacing === "tight"
-      ? 1
-      : theme.typography.lineSpacing === "relaxed"
-      ? 3
-      : 2;
+function formatDateRange(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  separator: string
+): string {
+  const sep = separator === "to" ? " to " : ` ${separator} `;
+  if (!isNA(start) && !isNA(end)) return `${start!.trim()}${sep}${end!.trim()}`;
+  if (!isNA(start)) return `${start!.trim()}${sep}Present`;
+  if (!isNA(end)) return end!.trim();
+  return "";
+}
 
-  doc.font(fonts.regular).fontSize(sizes.body);
-  const bulletHeight = doc.heightOfString(`• ${text}`, {
+// --- Helper: Check if we need a new page ---
+function ensureSpace(ctx: PdfRenderCtx, neededHeight: number) {
+  if (ctx.doc.y + neededHeight > ctx.pageHeight - ctx.theme.margins.bottom) {
+    ctx.doc.addPage();
+  }
+}
+
+// --- Styled horizontal rule (solid / dashed / dotted) ---
+function drawHorizontalRule(
+  ctx: PdfRenderCtx,
+  y: number,
+  xStart: number = ctx.theme.margins.left,
+  xEnd: number = ctx.pageWidth - ctx.theme.margins.right,
+  color: string = ctx.theme.colors.divider,
+  thickness: number = ctx.theme.dividerThickness,
+  style: ResolvedThemeConfig["dividerStyle"] = ctx.theme.dividerStyle
+) {
+  const { doc } = ctx;
+  doc.save();
+  if (style === "dashed") {
+    doc.dash(5, { space: 3 });
+  } else if (style === "dotted") {
+    doc.dash(Math.max(0.8, thickness), { space: Math.max(2.2, thickness * 2.2) });
+  } else {
+    doc.undash();
+  }
+  doc
+    .moveTo(xStart, y)
+    .lineTo(xEnd, y)
+    .strokeColor(color)
+    .lineWidth(thickness)
+    .stroke();
+  doc.undash();
+  doc.restore();
+}
+
+// --- Section heading supporting 7 ATS-safe styles & headingCase ---
+function drawSectionHeading(
+  ctx: PdfRenderCtx,
+  rawTitle: string,
+  lookaheadHeight: number = 70
+) {
+  const { doc, theme, headingFonts, contentWidth } = ctx;
+  const { margins, sizes, colors, headingStyle, headingCase } = theme;
+  const title = applyHeadingCase(rawTitle, headingCase);
+  const charSpacing = headingCase === "small_caps" ? 1.1 : 0;
+
+  ensureSpace(ctx, lookaheadHeight);
+  if (doc.y > margins.top + 5) {
+    doc.y += theme.sectionGapPt;
+  }
+
+  doc.font(headingFonts.bold).fontSize(sizes.heading).fillColor(colors.primary);
+  const textOptions = {
+    width: contentWidth,
+    characterSpacing: charSpacing,
+  };
+
+  if (headingStyle === "left_bar") {
+    const barY = doc.y;
+    const textH = doc.heightOfString(title, {
+      ...textOptions,
+      width: contentWidth - 9,
+    });
+    const barHeight = Math.max(sizes.heading + 2, textH + 1);
+    doc.rect(margins.left, barY + 0.5, 3.5, barHeight).fillColor(colors.primary).fill();
+    doc
+      .font(headingFonts.bold)
+      .fontSize(sizes.heading)
+      .fillColor(colors.primary)
+      .text(title, margins.left + 9, barY + 0.5, {
+        ...textOptions,
+        width: contentWidth - 9,
+      });
+    doc.y = barY + barHeight + 5;
+  } else if (headingStyle === "shaded_pill") {
+    const pillY = doc.y;
+    const pillHeight = sizes.heading + 6;
+    doc
+      .save()
+      .rect(margins.left, pillY - 1, contentWidth, pillHeight)
+      .fillColor(colors.primary)
+      .fillOpacity(0.1)
+      .fill()
+      .restore();
+    doc
+      .font(headingFonts.bold)
+      .fontSize(sizes.heading)
+      .fillColor(colors.primary)
+      .text(title, margins.left + 6, pillY + 2, {
+        ...textOptions,
+        width: contentWidth - 12,
+      });
+    doc.y = pillY + pillHeight + 5;
+  } else if (headingStyle === "top_bottom_rule") {
+    const topY = doc.y;
+    if (theme.showDividers) {
+      drawHorizontalRule(ctx, topY, margins.left, ctx.pageWidth - margins.right, colors.divider, Math.max(0.5, theme.dividerThickness * 0.75));
+      doc.y = topY + 3.5;
+    }
+    doc.text(title, margins.left, doc.y, textOptions);
+    if (theme.showDividers) {
+      const bottomY = doc.y + 2;
+      drawHorizontalRule(ctx, bottomY, margins.left, ctx.pageWidth - margins.right, colors.divider, theme.dividerThickness);
+      doc.y = bottomY + 6;
+    } else {
+      doc.y += 5;
+    }
+  } else if (headingStyle === "short_accent_rule") {
+    doc.text(title, margins.left, doc.y, textOptions);
+    if (theme.showDividers) {
+      const ruleY = doc.y + 2.5;
+      const barWidth = Math.min(44, contentWidth * 0.14);
+      drawHorizontalRule(
+        ctx,
+        ruleY,
+        margins.left,
+        margins.left + barWidth,
+        colors.divider,
+        Math.max(1.5, theme.dividerThickness),
+        "solid"
+      );
+      doc.y = ruleY + 6;
+    } else {
+      doc.y += 5;
+    }
+  } else if (headingStyle === "double_rule") {
+    doc.text(title, margins.left, doc.y, textOptions);
+    if (theme.showDividers) {
+      const y1 = doc.y + 1.5;
+      const lw = Math.max(0.5, theme.dividerThickness * 0.7);
+      drawHorizontalRule(ctx, y1, margins.left, ctx.pageWidth - margins.right, colors.divider, lw, "solid");
+      drawHorizontalRule(ctx, y1 + 2.5, margins.left, ctx.pageWidth - margins.right, colors.divider, lw, "solid");
+      doc.y = y1 + 7.5;
+    } else {
+      doc.y += 5;
+    }
+  } else if (headingStyle === "borderless") {
+    doc.text(title, margins.left, doc.y, textOptions);
+    doc.y += 5;
+  } else {
+    // Default: "underline"
+    doc.text(title, margins.left, doc.y, textOptions);
+    if (theme.showDividers) {
+      const ruleY = doc.y + 2;
+      drawHorizontalRule(ctx, ruleY);
+      doc.y = ruleY + 6;
+    } else {
+      doc.y += 4;
+    }
+  }
+}
+
+// --- Bullet point text ---
+function drawBullet(ctx: PdfRenderCtx, text: string) {
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
+  const { sizes, colors, margins, lineGap, bulletSymbol, bulletGapPt } = theme;
+  const line = `${bulletSymbol} ${text}`;
+
+  doc.font(bodyFonts.regular).fontSize(sizes.body);
+  const bulletHeight = doc.heightOfString(line, {
     width: contentWidth - 12,
     lineGap,
   });
 
-  // Ensure individual bullet doesn't split awkwardly across page bottom
-  ensureSpace(doc, bulletHeight + 2, margins.bottom);
+  ensureSpace(ctx, bulletHeight + bulletGapPt);
 
   doc
-    .font(fonts.regular)
+    .font(bodyFonts.regular)
     .fontSize(sizes.body)
-    .fillColor(theme.colors.text)
-    .text(`• ${text}`, margins.left + 12, doc.y, {
+    .fillColor(colors.text)
+    .text(line, margins.left + 12, doc.y, {
       width: contentWidth - 12,
       lineGap,
     });
-  doc.y += 2;
+  doc.y += bulletGapPt;
 }
 
-// --- Description handler: bullets from newlines or sentence splitting ---
-function drawDescription(
-  doc: PDFKit.PDFDocument,
-  description: string,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number
-) {
-  const bullets = getBulletLines(description);
-  for (const bulletText of bullets) {
-    drawBullet(doc, bulletText, theme, fonts, sizes, margins, contentWidth);
-  }
-}
-
-// --- Bullet list handler: direct array of bullets ---
-function drawBulletList(
-  doc: PDFKit.PDFDocument,
-  bullets: string[],
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number
-) {
+function drawBulletList(ctx: PdfRenderCtx, bullets: string[]) {
   for (const bulletText of bullets) {
     if (!isNA(bulletText)) {
-      drawBullet(doc, bulletText, theme, fonts, sizes, margins, contentWidth);
+      drawBullet(ctx, bulletText);
     }
   }
 }
 
 // --- Two-column row (left text + right-aligned text) ---
 function drawTwoColumnRow(
-  doc: PDFKit.PDFDocument,
+  ctx: PdfRenderCtx,
   leftText: string,
   leftFont: string,
   leftSize: number,
@@ -359,211 +326,296 @@ function drawTwoColumnRow(
   rightColor: string,
   leftWidth: number,
   rightWidth: number,
-  margins: ReturnType<typeof getMargins>,
-  neededHeight: number = 20
+  neededHeight: number = 18
 ) {
-  ensureSpace(doc, neededHeight, margins.bottom);
+  const { doc, theme } = ctx;
+  ensureSpace(ctx, neededHeight);
   const startY = doc.y;
 
-  // Draw left text
   doc.font(leftFont).fontSize(leftSize).fillColor(leftColor);
   const cleanLeftText = leftText.replace(/<\/?b>/g, "");
-  doc.text(cleanLeftText, margins.left, startY, {
+  doc.text(cleanLeftText, theme.margins.left, startY, {
     width: leftWidth,
     continued: false,
   });
   const leftEndY = doc.y;
 
-  // Draw right text (right-aligned)
-  doc.font(rightFont).fontSize(rightSize).fillColor(rightColor);
-  doc.text(rightText, margins.left + leftWidth, startY, {
-    width: rightWidth,
-    align: "right",
-  });
-  const rightEndY = doc.y;
+  if (rightText) {
+    doc.font(rightFont).fontSize(rightSize).fillColor(rightColor);
+    doc.text(rightText, theme.margins.left + leftWidth, startY, {
+      width: rightWidth,
+      align: "right",
+    });
+    doc.y = Math.max(leftEndY, doc.y);
+  } else {
+    doc.y = leftEndY;
+  }
+}
 
-  doc.y = Math.max(leftEndY, rightEndY);
+// --- Shared entry header renderer supporting Title-first, Company-first, Compact 1-line & Right/Inline dates ---
+function drawEntryHeader(
+  ctx: PdfRenderCtx,
+  opts: {
+    primaryText: string;
+    secondaryText: string;
+    dates: string;
+    subtitleFallback?: string;
+    dateWidth?: number;
+  }
+) {
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
+  const { sizes, colors, margins, entryHeaderLayout, datePlacement } = theme;
+  const rightWidth = opts.dateWidth ?? 138;
+  const leftWidth = opts.dates && datePlacement === "right" ? contentWidth - rightWidth : contentWidth;
+
+  const isCompanyFirst = entryHeaderLayout === "company_first" && opts.secondaryText;
+  const isCompact = entryHeaderLayout === "compact_inline";
+
+  if (isCompact) {
+    const combined = [opts.primaryText, opts.secondaryText].filter(Boolean).join(" — ");
+    const inlineLabel =
+      opts.dates && datePlacement === "inline" && combined
+        ? `${combined}  ·  ${opts.dates}`
+        : combined || opts.dates;
+
+    if (datePlacement === "right" && opts.dates) {
+      drawTwoColumnRow(
+        ctx,
+        combined,
+        bodyFonts.bold,
+        sizes.jobTitle,
+        colors.primary,
+        opts.dates,
+        bodyFonts.italic,
+        sizes.meta,
+        colors.light,
+        leftWidth,
+        rightWidth,
+        sizes.jobTitle + 2
+      );
+    } else if (inlineLabel) {
+      doc
+        .font(bodyFonts.bold)
+        .fontSize(sizes.jobTitle)
+        .fillColor(colors.primary)
+        .text(combined, margins.left, doc.y, {
+          width: contentWidth,
+          continued: Boolean(opts.dates && datePlacement === "inline"),
+        });
+      if (opts.dates && datePlacement === "inline") {
+        doc
+          .font(bodyFonts.italic)
+          .fontSize(sizes.meta)
+          .fillColor(colors.light)
+          .text(`  (${opts.dates})`, { continued: false });
+      }
+    }
+    doc.y += 2;
+    return;
+  }
+
+  const line1 = isCompanyFirst ? opts.secondaryText : opts.primaryText;
+  const line2 = isCompanyFirst ? opts.primaryText : opts.secondaryText;
+  const line2Font = isCompanyFirst ? bodyFonts.italic : bodyFonts.bold;
+
+  if (datePlacement === "right" && opts.dates) {
+    drawTwoColumnRow(
+      ctx,
+      line1,
+      bodyFonts.bold,
+      sizes.jobTitle,
+      colors.primary,
+      opts.dates,
+      bodyFonts.italic,
+      sizes.meta,
+      colors.light,
+      leftWidth,
+      rightWidth,
+      sizes.jobTitle + 2
+    );
+  } else if (line1) {
+    doc
+      .font(bodyFonts.bold)
+      .fontSize(sizes.jobTitle)
+      .fillColor(colors.primary)
+      .text(line1, margins.left, doc.y, {
+        width: contentWidth,
+        continued: Boolean(opts.dates && datePlacement === "inline"),
+      });
+    if (opts.dates && datePlacement === "inline") {
+      doc
+        .font(bodyFonts.italic)
+        .fontSize(sizes.meta)
+        .fillColor(colors.light)
+        .text(`  (${opts.dates})`, { continued: false });
+    }
+  }
+
+  if (line2) {
+    doc
+      .font(line2Font)
+      .fontSize(sizes.body)
+      .fillColor(colors.secondary)
+      .text(line2, margins.left, doc.y, { width: contentWidth });
+    doc.y += 2.5;
+  } else {
+    doc.y += 1.5;
+  }
 }
 
 // ==========================================
 // SECTION RENDERERS
 // ==========================================
 
-function renderSummary(
-  doc: PDFKit.PDFDocument,
-  resumeData: ResumeInput,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
-  title: string = "PROFESSIONAL SUMMARY"
-) {
+function renderSummary(ctx: PdfRenderCtx, resumeData: ResumeInput, title: string) {
   if (!resumeData.summary || isNA(resumeData.summary)) return;
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
 
-  drawSectionHeading(
-    doc,
-    title,
-    theme,
-    fonts,
-    sizes,
-    margins,
-    contentWidth,
-    60
-  );
+  drawSectionHeading(ctx, title, 56);
 
   let cleanedSummary = resumeData.summary.replace(/<\/?b>/g, "");
   if (cleanedSummary.startsWith('"') && cleanedSummary.endsWith('"')) {
     cleanedSummary = cleanedSummary.slice(1, -1);
   }
 
-  const lineGap =
-    theme.typography.lineSpacing === "tight"
-      ? 1
-      : theme.typography.lineSpacing === "relaxed"
-      ? 3
-      : 2;
-
-  ensureSpace(doc, 30, margins.bottom);
+  ensureSpace(ctx, 28);
   doc
-    .font(fonts.regular)
-    .fontSize(sizes.body)
+    .font(bodyFonts.regular)
+    .fontSize(theme.sizes.body)
     .fillColor(theme.colors.text)
-    .text(cleanedSummary, margins.left, doc.y, {
+    .text(cleanedSummary, theme.margins.left, doc.y, {
       width: contentWidth,
-      lineGap,
+      lineGap: theme.lineGap,
     });
-  doc.y += 4;
+  doc.y += 3;
 }
 
-function renderTagItems(
-  doc: PDFKit.PDFDocument,
-  items: string[],
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
-  title: string
-) {
+function renderTagItems(ctx: PdfRenderCtx, items: string[], title: string) {
   const cleanItems = items.filter((s) => !isNA(s));
   if (cleanItems.length === 0) return;
 
-  drawSectionHeading(
-    doc,
-    title,
-    theme,
-    fonts,
-    sizes,
-    margins,
-    contentWidth,
-    65
-  );
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
+  const { sizes, colors, margins, skillsLayout, skillsSeparator, bulletSymbol } = theme;
 
-  if (theme.layout.skillsLayout === "inline_wrap") {
-    ensureSpace(doc, 22, margins.bottom);
+  drawSectionHeading(ctx, title, 60);
+
+  if (skillsLayout === "inline_wrap") {
+    ensureSpace(ctx, 20);
+    const sep = skillsSeparator === "," ? ", " : `  ${skillsSeparator}  `;
     doc
-      .font(fonts.regular)
+      .font(bodyFonts.regular)
       .fontSize(sizes.body)
-      .fillColor(theme.colors.text)
-      .text(cleanItems.join("  •  "), margins.left, doc.y, {
+      .fillColor(colors.text)
+      .text(cleanItems.join(sep), margins.left, doc.y, {
         width: contentWidth,
-        lineGap: 3,
+        lineGap: Math.max(2, theme.lineGap),
       });
-    doc.y += 6;
-  } else {
-    const numColumns = 3;
-    const colWidth = contentWidth / numColumns;
-    const rows = Math.ceil(cleanItems.length / numColumns);
-
-    for (let i = 0; i < rows; i++) {
-      ensureSpace(doc, 16, margins.bottom);
-      const rowY = doc.y;
-      let maxHeight = 0;
-
-      for (let j = 0; j < numColumns; j++) {
-        const itemIndex = i * numColumns + j;
-        if (itemIndex < cleanItems.length) {
-          const itemText = `• ${cleanItems[itemIndex]}`;
-          const colPad = j === 0 ? 0 : 8;
-          const colX = margins.left + j * colWidth + colPad;
-          const adjustedWidth = colWidth - colPad - 4;
-
-          doc
-            .font(fonts.regular)
-            .fontSize(sizes.body)
-            .fillColor(theme.colors.text)
-            .text(itemText, colX, rowY, {
-              width: adjustedWidth,
-              lineGap: 2,
-            });
-
-          const cellHeight = doc.y - rowY;
-          if (cellHeight > maxHeight) maxHeight = cellHeight;
-        }
-      }
-      doc.y = rowY + maxHeight + 3;
-    }
-    doc.y += 5;
+    doc.y += 4;
+    return;
   }
+
+  if (skillsLayout === "chips") {
+    doc.font(bodyFonts.regular).fontSize(Math.max(8, sizes.body - 0.5));
+    const chipFontSize = Math.max(8, sizes.body - 0.5);
+    const padX = 6;
+    const padY = 2.5;
+    const gapX = 5;
+    const gapY = 4;
+    const chipHeight = chipFontSize + padY * 2;
+    let cursorX = margins.left;
+    let cursorY = doc.y;
+
+    ensureSpace(ctx, chipHeight + 6);
+    cursorY = doc.y;
+
+    for (const item of cleanItems) {
+      doc.font(bodyFonts.regular).fontSize(chipFontSize);
+      const textW = doc.widthOfString(item);
+      const chipW = Math.min(contentWidth, textW + padX * 2);
+
+      if (cursorX > margins.left && cursorX + chipW > margins.left + contentWidth) {
+        cursorX = margins.left;
+        cursorY += chipHeight + gapY;
+        doc.y = cursorY;
+        ensureSpace(ctx, chipHeight + 4);
+        cursorY = doc.y;
+      }
+
+      doc
+        .save()
+        .roundedRect(cursorX, cursorY, chipW, chipHeight, 3)
+        .fillColor(colors.primary)
+        .fillOpacity(0.08)
+        .fill()
+        .strokeColor(colors.primary)
+        .strokeOpacity(0.18)
+        .lineWidth(0.5)
+        .stroke()
+        .restore();
+
+      doc
+        .font(bodyFonts.regular)
+        .fontSize(chipFontSize)
+        .fillColor(colors.text)
+        .text(item, cursorX + padX, cursorY + padY - 0.3, {
+          width: chipW - padX * 2,
+          lineBreak: false,
+        });
+
+      cursorX += chipW + gapX;
+    }
+
+    doc.y = cursorY + chipHeight + 5;
+    return;
+  }
+
+  // Grid: 2-column or 3-column
+  const numColumns = skillsLayout === "grid_2col" ? 2 : 3;
+  const colWidth = contentWidth / numColumns;
+  const rows = Math.ceil(cleanItems.length / numColumns);
+
+  for (let i = 0; i < rows; i++) {
+    ensureSpace(ctx, 15);
+    const rowY = doc.y;
+    let maxHeight = 0;
+
+    for (let j = 0; j < numColumns; j++) {
+      const itemIndex = i * numColumns + j;
+      if (itemIndex < cleanItems.length) {
+        const itemText = `${bulletSymbol} ${cleanItems[itemIndex]}`;
+        const colPad = j === 0 ? 0 : 8;
+        const colX = margins.left + j * colWidth + colPad;
+        const adjustedWidth = colWidth - colPad - 4;
+
+        doc
+          .font(bodyFonts.regular)
+          .fontSize(sizes.body)
+          .fillColor(colors.text)
+          .text(itemText, colX, rowY, {
+            width: adjustedWidth,
+            lineGap: Math.max(1.2, theme.lineGap * 0.8),
+          });
+
+        const cellHeight = doc.y - rowY;
+        if (cellHeight > maxHeight) maxHeight = cellHeight;
+      }
+    }
+    doc.y = rowY + maxHeight + Math.max(1.5, theme.bulletGapPt);
+  }
+  doc.y += 3;
 }
 
-function renderSkills(
-  doc: PDFKit.PDFDocument,
-  resumeData: ResumeInput,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
-  title: string = "SKILLS"
-) {
+function renderSkills(ctx: PdfRenderCtx, resumeData: ResumeInput, title: string) {
   if (!resumeData.skills || resumeData.skills.length === 0) return;
-  renderTagItems(
-    doc,
-    resumeData.skills,
-    theme,
-    fonts,
-    sizes,
-    margins,
-    contentWidth,
-    title
-  );
+  renderTagItems(ctx, resumeData.skills, title);
 }
 
-function renderExperience(
-  doc: PDFKit.PDFDocument,
-  resumeData: ResumeInput,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
-  title: string = "PROFESSIONAL EXPERIENCE"
-) {
-  const visibleExperiences = (resumeData.experience || []).filter(
-    (exp) => !exp?.hidden
-  );
+function renderExperience(ctx: PdfRenderCtx, resumeData: ResumeInput, title: string) {
+  const visibleExperiences = (resumeData.experience || []).filter((exp) => !exp?.hidden);
   if (visibleExperiences.length === 0) return;
 
-  // Orphan prevention: section heading + first entry (title, company, 1-2 bullets) must fit together
-  drawSectionHeading(
-    doc,
-    title,
-    theme,
-    fonts,
-    sizes,
-    margins,
-    contentWidth,
-    95
-  );
-
-  const lineGap =
-    theme.typography.lineSpacing === "tight"
-      ? 1
-      : theme.typography.lineSpacing === "relaxed"
-      ? 3
-      : 2;
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
+  drawSectionHeading(ctx, title, 90);
 
   for (const exp of visibleExperiences) {
     const jobTitle = isNA(exp.job_title) ? "" : exp.job_title;
@@ -571,19 +623,8 @@ function renderExperience(
     if (!isNA(exp.company)) companyParts.push(exp.company!);
     if (!isNA(exp.location)) companyParts.push(exp.location!);
     const companyLocation = companyParts.join(" | ");
+    const dates = formatDateRange(exp.start_date, exp.end_date, theme.dateSeparator);
 
-    let dates = "";
-    if (!isNA(exp.start_date) && !isNA(exp.end_date)) {
-      dates = `${exp.start_date} - ${exp.end_date}`;
-    } else if (!isNA(exp.start_date)) {
-      dates = `${exp.start_date} - Present`;
-    }
-
-    const rightWidth = 2.0 * 72;
-    const leftWidth = contentWidth - rightWidth;
-
-    // Calculate minimum keep-together height for this job entry:
-    // Header (Job Title + Dates + Company) + at least the first bullet point
     const rawBullets =
       exp.bullets && exp.bullets.length > 0
         ? exp.bullets.filter((b) => !isNA(b))
@@ -592,204 +633,98 @@ function renderExperience(
         : [];
     const bullets = rawBullets.map(cleanBulletText).filter(Boolean);
 
-    doc.font(fonts.regular).fontSize(sizes.body);
-    const firstBulletH =
-      bullets.length > 0
-        ? doc.heightOfString(`• ${bullets[0]}`, {
-            width: contentWidth - 12,
-            lineGap,
-          }) + 4
-        : 18;
-
     const hasRoleTech =
       exp.technologies &&
       exp.technologies.length > 0 &&
       !(exp.technologies.length === 1 && exp.technologies[0] === "NA");
 
-    doc.font(fonts.bold).fontSize(sizes.jobTitle);
-    const jobTitleH = doc.heightOfString(jobTitle, { width: leftWidth, lineGap });
+    doc.font(bodyFonts.regular).fontSize(theme.sizes.body);
+    const firstBulletH =
+      bullets.length > 0
+        ? doc.heightOfString(`${theme.bulletSymbol} ${bullets[0]}`, {
+            width: contentWidth - 12,
+            lineGap: theme.lineGap,
+          }) + 4
+        : 16;
 
-    doc.font(fonts.bold).fontSize(sizes.body);
-    const companyH = companyLocation
-      ? doc.heightOfString(companyLocation, { width: contentWidth, lineGap }) + 4
-      : 0;
+    ensureSpace(ctx, theme.sizes.jobTitle * 2 + firstBulletH + 14);
 
-    const roleTechH = hasRoleTech
-      ? doc.heightOfString(`Technologies: ${exp.technologies!.join(", ")}`, { width: contentWidth, lineGap }) + 4
-      : 0;
-
-    const entryHeaderHeight =
-      jobTitleH +
-      2 +
-      companyH +
-      roleTechH +
-      firstBulletH +
-      4;
-
-    ensureSpace(doc, entryHeaderHeight, margins.bottom);
-
-    drawTwoColumnRow(
-      doc,
-      jobTitle,
-      fonts.bold,
-      sizes.jobTitle,
-      theme.colors.primary,
+    drawEntryHeader(ctx, {
+      primaryText: jobTitle,
+      secondaryText: companyLocation,
       dates,
-      fonts.italic,
-      sizes.meta,
-      theme.colors.light,
-      leftWidth,
-      rightWidth,
-      margins,
-      sizes.jobTitle + 2
-    );
+      dateWidth: 144,
+    });
 
-    // Company | Location
-    if (companyLocation) {
-      doc
-        .font(fonts.bold)
-        .fontSize(sizes.body)
-        .fillColor(theme.colors.secondary)
-        .text(companyLocation, margins.left, doc.y, { width: contentWidth });
-      doc.y += 3;
-    }
-
-    // Role Technologies (if present)
     if (hasRoleTech && exp.technologies) {
       const techList = exp.technologies.filter((t) => !isNA(t));
       if (techList.length > 0) {
+        const prefix = theme.showTechnologiesLabel ? "Technologies: " : "";
         doc
-          .font(fonts.italic)
-          .fontSize(sizes.meta)
-          .fillColor(theme.colors.light);
-        doc.text(`Technologies: ${techList.join(", ")}`, margins.left, doc.y, {
-          width: contentWidth,
-        });
-        doc.y += 3;
+          .font(bodyFonts.italic)
+          .fontSize(theme.sizes.meta)
+          .fillColor(theme.colors.light)
+          .text(`${prefix}${techList.join(", ")}`, theme.margins.left, doc.y, {
+            width: contentWidth,
+          });
+        doc.y += 2.5;
       }
     }
 
-    // Description bullets (will naturally split across pages if there are many bullets)
-    // Note: context_notes are strictly excluded from the rendered PDF
     if (bullets.length > 0) {
-      drawBulletList(
-        doc,
-        bullets,
-        theme,
-        fonts,
-        sizes,
-        margins,
-        contentWidth
-      );
+      drawBulletList(ctx, bullets);
     }
 
-    doc.y += 8;
+    doc.y += theme.entryGapPt;
   }
 }
 
-function renderEducation(
-  doc: PDFKit.PDFDocument,
-  resumeData: ResumeInput,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
-  title: string = "EDUCATION"
-) {
-  const visibleEducation = (resumeData.education || []).filter(
-    (edu) => !edu?.hidden
-  );
+function renderEducation(ctx: PdfRenderCtx, resumeData: ResumeInput, title: string) {
+  const visibleEducation = (resumeData.education || []).filter((edu) => !edu?.hidden);
   if (visibleEducation.length === 0) return;
 
-  drawSectionHeading(
-    doc,
-    title,
-    theme,
-    fonts,
-    sizes,
-    margins,
-    contentWidth,
-    70
-  );
+  const { doc, theme } = ctx;
+  drawSectionHeading(ctx, title, 66);
 
   for (const edu of visibleEducation) {
     let degreeInfo = isNA(edu.degree) ? "" : edu.degree;
     if (!isNA(edu.field_of_study)) {
-      degreeInfo += `, ${edu.field_of_study}`;
+      degreeInfo += degreeInfo ? `, ${edu.field_of_study}` : edu.field_of_study;
     }
 
     let years = "";
     if (!isNA(edu.start_year) && !isNA(edu.end_year)) {
-      years = `${edu.start_year} - ${edu.end_year}`;
+      years = formatDateRange(edu.start_year, edu.end_year, theme.dateSeparator);
     } else if (!isNA(edu.start_year)) {
       years = `Started ${edu.start_year}`;
     } else if (!isNA(edu.end_year)) {
       years = `Graduated ${edu.end_year}`;
     }
 
-    const rightWidth = 1.8 * 72;
-    const leftWidth = contentWidth - rightWidth;
+    const institution = isNA(edu.institution) ? "" : edu.institution!;
 
-    // Keep entire education item together (Degree + Institution + Years)
-    ensureSpace(doc, 45, margins.bottom);
+    ensureSpace(ctx, 42);
+    drawEntryHeader(ctx, {
+      primaryText: degreeInfo,
+      secondaryText: institution,
+      dates: years,
+      dateWidth: 130,
+    });
 
-    drawTwoColumnRow(
-      doc,
-      degreeInfo,
-      fonts.bold,
-      sizes.body,
-      theme.colors.text,
-      years,
-      fonts.italic,
-      sizes.meta,
-      theme.colors.light,
-      leftWidth,
-      rightWidth,
-      margins,
-      sizes.body + 2
-    );
-
-    if (!isNA(edu.institution)) {
-      doc
-        .font(fonts.regular)
-        .fontSize(sizes.body)
-        .fillColor(theme.colors.secondary)
-        .text(edu.institution!, margins.left, doc.y, { width: contentWidth });
-    }
-
-    doc.y += 8;
+    doc.y += Math.max(4, theme.entryGapPt - 1);
   }
 }
 
-function renderProjects(
-  doc: PDFKit.PDFDocument,
-  resumeData: ResumeInput,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
-  title: string = "PROJECTS"
-) {
+function renderProjects(ctx: PdfRenderCtx, resumeData: ResumeInput, title: string) {
   const visibleProjects = (resumeData.projects || []).filter(
     (proj) => !proj?.hidden && !isNA(proj?.name)
   );
   if (visibleProjects.length === 0) return;
 
-  drawSectionHeading(
-    doc,
-    title,
-    theme,
-    fonts,
-    sizes,
-    margins,
-    contentWidth,
-    75
-  );
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
+  drawSectionHeading(ctx, title, 72);
 
   for (const proj of visibleProjects) {
-
     const rawProjBullets =
       proj.bullets && proj.bullets.length > 0
         ? proj.bullets.filter((b) => !isNA(b))
@@ -797,262 +732,141 @@ function renderProjects(
         ? getBulletLines(proj.description!)
         : [];
     const projBullets = rawProjBullets.map(cleanBulletText).filter(Boolean);
-    doc.font(fonts.regular).fontSize(sizes.body);
-    const lineGap =
-      theme.typography.lineSpacing === "tight"
-        ? 1
-        : theme.typography.lineSpacing === "relaxed"
-        ? 3
-        : 2;
-    const firstBulletH =
-      projBullets.length > 0
-        ? doc.heightOfString(`• ${projBullets[0]}`, {
-            width: contentWidth - 12,
-            lineGap,
-          }) + 4
-        : 18;
 
     const hasTech =
       proj.technologies &&
       proj.technologies.length > 0 &&
       !(proj.technologies.length === 1 && proj.technologies[0] === "NA");
 
-    const rightWidth = 2.0 * 72;
-    const leftWidth = contentWidth - rightWidth;
     const dateText = !isNA(proj.date) ? proj.date! : "";
+    const roleText = !isNA(proj.role) ? proj.role! : "";
 
-    doc.font(fonts.bold).fontSize(sizes.jobTitle);
-    const projNameH = doc.heightOfString(proj.name, { width: leftWidth, lineGap });
+    doc.font(bodyFonts.regular).fontSize(theme.sizes.body);
+    const firstBulletH =
+      projBullets.length > 0
+        ? doc.heightOfString(`${theme.bulletSymbol} ${projBullets[0]}`, {
+            width: contentWidth - 12,
+            lineGap: theme.lineGap,
+          }) + 4
+        : 14;
 
-    doc.font(fonts.italic).fontSize(sizes.body);
-    const roleH = !isNA(proj.role)
-      ? doc.heightOfString(proj.role!, { width: contentWidth, lineGap }) + 3
-      : 0;
+    ensureSpace(ctx, theme.sizes.jobTitle * 2 + firstBulletH + 12);
 
-    doc.font(fonts.regular).fontSize(sizes.meta);
-    const urlH = !isNA(proj.url)
-      ? doc.heightOfString(proj.url!, { width: contentWidth, lineGap }) + 3
-      : 0;
+    drawEntryHeader(ctx, {
+      primaryText: proj.name,
+      secondaryText: roleText,
+      dates: dateText,
+      dateWidth: 140,
+    });
 
-    const techH = hasTech
-      ? doc.heightOfString(`Technologies: ${proj.technologies!.join(", ")}`, { width: contentWidth, lineGap }) + 3
-      : 0;
-
-    const projHeaderHeight =
-      projNameH +
-      2 +
-      roleH +
-      urlH +
-      techH +
-      firstBulletH +
-      4;
-
-    // Keep project title + metadata + first bullet together
-    ensureSpace(doc, projHeaderHeight, margins.bottom);
-
-    if (dateText) {
-      drawTwoColumnRow(
-        doc,
-        proj.name,
-        fonts.bold,
-        sizes.jobTitle,
-        theme.colors.primary,
-        dateText,
-        fonts.italic,
-        sizes.meta,
-        theme.colors.light,
-        leftWidth,
-        rightWidth,
-        margins,
-        sizes.jobTitle + 2
-      );
-    } else {
-      doc
-        .font(fonts.bold)
-        .fontSize(sizes.jobTitle)
-        .fillColor(theme.colors.primary)
-        .text(proj.name, margins.left, doc.y, { width: contentWidth });
-      doc.y += 2;
-    }
-
-    // Role / Subtitle
-    if (!isNA(proj.role)) {
-      doc
-        .font(fonts.italic)
-        .fontSize(sizes.body)
-        .fillColor(theme.colors.secondary)
-        .text(proj.role!, margins.left, doc.y, { width: contentWidth });
-      doc.y += 2;
-    }
-
-    // Clickable Project Link
     if (!isNA(proj.url)) {
+      const href = normalizeLinkHref(proj.url!);
       doc
-        .font(fonts.regular)
-        .fontSize(sizes.meta)
+        .font(bodyFonts.regular)
+        .fontSize(theme.sizes.meta)
         .fillColor(theme.colors.primary)
-        .text(proj.url!, margins.left, doc.y, {
-          link: proj.url!,
+        .text(proj.url!, theme.margins.left, doc.y, {
+          link: href,
           underline: true,
           width: contentWidth,
         });
       doc.y += 2;
     }
 
-    // Technologies
     if (hasTech && proj.technologies) {
       const techList = proj.technologies.filter((t) => !isNA(t));
       if (techList.length > 0) {
+        const prefix = theme.showTechnologiesLabel ? "Technologies: " : "";
         doc
-          .font(fonts.italic)
-          .fontSize(sizes.meta)
-          .fillColor(theme.colors.light);
-        doc.text(`Technologies: ${techList.join(", ")}`, margins.left, doc.y, {
-          width: contentWidth,
-        });
-        doc.y += 3;
+          .font(bodyFonts.italic)
+          .fontSize(theme.sizes.meta)
+          .fillColor(theme.colors.light)
+          .text(`${prefix}${techList.join(", ")}`, theme.margins.left, doc.y, {
+            width: contentWidth,
+          });
+        doc.y += 2.5;
       }
     }
 
-    // Bullet points (context_notes are strictly excluded from the rendered PDF)
     if (projBullets.length > 0) {
-      drawBulletList(
-        doc,
-        projBullets,
-        theme,
-        fonts,
-        sizes,
-        margins,
-        contentWidth
-      );
+      drawBulletList(ctx, projBullets);
     }
 
-    doc.y += 8;
+    doc.y += theme.entryGapPt;
   }
 }
 
-function renderCertifications(
-  doc: PDFKit.PDFDocument,
-  resumeData: ResumeInput,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
-  title: string = "CERTIFICATIONS"
-) {
+function renderCertifications(ctx: PdfRenderCtx, resumeData: ResumeInput, title: string) {
   const visibleCertifications = (resumeData.certifications || []).filter(
     (cert) => !cert?.hidden && (!isNA(cert?.name) || !isNA(cert?.issuer))
   );
   if (visibleCertifications.length === 0) return;
 
-  drawSectionHeading(
-    doc,
-    title,
-    theme,
-    fonts,
-    sizes,
-    margins,
-    contentWidth,
-    65
-  );
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
+  drawSectionHeading(ctx, title, 60);
 
   for (const cert of visibleCertifications) {
-
     const certName = isNA(cert.name) ? "" : cert.name;
     const yearText = isNA(cert.year) ? "" : cert.year!;
 
-    const rightWidth = 1.8 * 72;
-    const leftWidth = contentWidth - rightWidth;
-
-    // Keep entire certification entry together
-    ensureSpace(doc, 42, margins.bottom);
-
+    ensureSpace(ctx, 38);
     drawTwoColumnRow(
-      doc,
+      ctx,
       certName,
-      fonts.bold,
-      sizes.body,
+      bodyFonts.bold,
+      theme.sizes.body,
       theme.colors.text,
       yearText,
-      fonts.italic,
-      sizes.meta,
+      bodyFonts.italic,
+      theme.sizes.meta,
       theme.colors.light,
-      leftWidth,
-      rightWidth,
-      margins,
-      sizes.body + 2
+      contentWidth - 120,
+      120,
+      theme.sizes.body + 2
     );
 
     if (!isNA(cert.issuer)) {
       doc
-        .font(fonts.regular)
-        .fontSize(sizes.body)
+        .font(bodyFonts.regular)
+        .fontSize(theme.sizes.body)
         .fillColor(theme.colors.secondary)
-        .text(cert.issuer!, margins.left, doc.y, { width: contentWidth });
+        .text(cert.issuer!, theme.margins.left, doc.y, { width: contentWidth });
     }
 
-    doc.y += 6;
+    doc.y += Math.max(4, theme.entryGapPt - 2);
   }
 }
 
-function renderLanguages(
-  doc: PDFKit.PDFDocument,
-  resumeData: ResumeInput,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
-  title: string = "LANGUAGES"
-) {
+function renderLanguages(ctx: PdfRenderCtx, resumeData: ResumeInput, title: string) {
   if (!resumeData.languages || resumeData.languages.length === 0) return;
   const langList = resumeData.languages.filter((l) => !isNA(l));
   if (langList.length === 0) return;
 
-  drawSectionHeading(
-    doc,
-    title,
-    theme,
-    fonts,
-    sizes,
-    margins,
-    contentWidth,
-    55
-  );
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
+  drawSectionHeading(ctx, title, 50);
 
-  ensureSpace(doc, 25, margins.bottom);
+  ensureSpace(ctx, 22);
   doc
-    .font(fonts.regular)
-    .fontSize(sizes.body)
+    .font(bodyFonts.regular)
+    .fontSize(theme.sizes.body)
     .fillColor(theme.colors.text)
-    .text(langList.join(", "), margins.left, doc.y, {
+    .text(langList.join(", "), theme.margins.left, doc.y, {
       width: contentWidth,
     });
-  doc.y += 6;
+  doc.y += 4;
 }
 
 function renderCustomSection(
-  doc: PDFKit.PDFDocument,
+  ctx: PdfRenderCtx,
   section: CustomSection,
-  theme: ResumeThemeConfig,
-  fonts: ReturnType<typeof getFontFamilyNames>,
-  sizes: ReturnType<typeof getFontSizes>,
-  margins: ReturnType<typeof getMargins>,
-  contentWidth: number,
   title: string
 ) {
-  const lineGap =
-    theme.typography.lineSpacing === "tight"
-      ? 1
-      : theme.typography.lineSpacing === "relaxed"
-      ? 3
-      : 2;
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
 
   if (section.layout === "tags") {
     const items = (section.items || []).filter((i) => !isNA(i));
     if (items.length === 0) return;
-    renderTagItems(doc, items, theme, fonts, sizes, margins, contentWidth, title);
+    renderTagItems(ctx, items, title);
     return;
   }
 
@@ -1060,21 +874,20 @@ function renderCustomSection(
     const content = (section.content || "").trim();
     if (!content || isNA(content)) return;
 
-    drawSectionHeading(doc, title, theme, fonts, sizes, margins, contentWidth, 60);
-    ensureSpace(doc, 30, margins.bottom);
+    drawSectionHeading(ctx, title, 56);
+    ensureSpace(ctx, 28);
     doc
-      .font(fonts.regular)
-      .fontSize(sizes.body)
+      .font(bodyFonts.regular)
+      .fontSize(theme.sizes.body)
       .fillColor(theme.colors.text)
-      .text(content, margins.left, doc.y, {
+      .text(content, theme.margins.left, doc.y, {
         width: contentWidth,
-        lineGap,
+        lineGap: theme.lineGap,
       });
-    doc.y += 4;
+    doc.y += 3;
     return;
   }
 
-  // "entries" layout
   const entries = (section.entries || []).filter(
     (e) =>
       e &&
@@ -1086,7 +899,7 @@ function renderCustomSection(
   );
   if (entries.length === 0) return;
 
-  drawSectionHeading(doc, title, theme, fonts, sizes, margins, contentWidth, 75);
+  drawSectionHeading(ctx, title, 72);
 
   for (const entry of entries) {
     const entryTitle = isNA(entry.title) ? "" : entry.title.trim();
@@ -1102,81 +915,34 @@ function renderCustomSection(
     if (!isNA(entry.subtitle)) subtitleParts.push(entry.subtitle!.trim());
     if (!isNA(entry.location)) subtitleParts.push(entry.location!.trim());
     const subtitleLine = subtitleParts.join(" | ");
-
-    const rightWidth = 2.0 * 72;
-    const leftWidth = contentWidth - rightWidth;
     const dateText = !isNA(entry.date) ? entry.date!.trim() : "";
 
-    doc.font(fonts.bold).fontSize(sizes.jobTitle);
-    const titleH = entryTitle
-      ? doc.heightOfString(entryTitle, { width: dateText ? leftWidth : contentWidth, lineGap })
-      : 0;
-    doc.font(fonts.regular).fontSize(sizes.body);
-    const subH = subtitleLine
-      ? doc.heightOfString(subtitleLine, { width: contentWidth, lineGap }) + 3
-      : 0;
-    const urlH = !isNA(entry.url)
-      ? doc.heightOfString(entry.url!, { width: contentWidth, lineGap }) + 3
-      : 0;
+    doc.font(bodyFonts.regular).fontSize(theme.sizes.body);
     const firstBulletH =
       bullets.length > 0
-        ? doc.heightOfString(`• ${bullets[0]}`, {
+        ? doc.heightOfString(`${theme.bulletSymbol} ${bullets[0]}`, {
             width: contentWidth - 12,
-            lineGap,
+            lineGap: theme.lineGap,
           }) + 4
         : 0;
 
-    ensureSpace(doc, titleH + subH + urlH + firstBulletH + 8, margins.bottom);
+    ensureSpace(ctx, theme.sizes.jobTitle * 2 + firstBulletH + 10);
 
-    if (entryTitle && dateText) {
-      drawTwoColumnRow(
-        doc,
-        entryTitle,
-        fonts.bold,
-        sizes.jobTitle,
-        theme.colors.primary,
-        dateText,
-        fonts.italic,
-        sizes.meta,
-        theme.colors.light,
-        leftWidth,
-        rightWidth,
-        margins,
-        sizes.jobTitle + 2
-      );
-    } else if (entryTitle) {
-      doc
-        .font(fonts.bold)
-        .fontSize(sizes.jobTitle)
-        .fillColor(theme.colors.primary)
-        .text(entryTitle, margins.left, doc.y, { width: contentWidth });
-      doc.y += 2;
-    } else if (dateText) {
-      doc
-        .font(fonts.italic)
-        .fontSize(sizes.meta)
-        .fillColor(theme.colors.light)
-        .text(dateText, margins.left, doc.y, { width: contentWidth });
-      doc.y += 2;
-    }
-
-    if (subtitleLine) {
-      doc
-        .font(fonts.italic)
-        .fontSize(sizes.body)
-        .fillColor(theme.colors.secondary)
-        .text(subtitleLine, margins.left, doc.y, { width: contentWidth });
-      doc.y += 2;
-    }
+    drawEntryHeader(ctx, {
+      primaryText: entryTitle,
+      secondaryText: subtitleLine,
+      dates: dateText,
+      dateWidth: 140,
+    });
 
     if (!isNA(entry.url)) {
       const rawUrl = entry.url!.trim();
-      const href = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+      const href = normalizeLinkHref(rawUrl);
       doc
-        .font(fonts.regular)
-        .fontSize(sizes.meta)
+        .font(bodyFonts.regular)
+        .fontSize(theme.sizes.meta)
         .fillColor(theme.colors.primary)
-        .text(rawUrl, margins.left, doc.y, {
+        .text(rawUrl, theme.margins.left, doc.y, {
           link: href,
           underline: true,
           width: contentWidth,
@@ -1185,109 +951,40 @@ function renderCustomSection(
     }
 
     if (bullets.length > 0) {
-      drawBulletList(doc, bullets, theme, fonts, sizes, margins, contentWidth);
+      drawBulletList(ctx, bullets);
     }
 
-    doc.y += 7;
+    doc.y += Math.max(4, theme.entryGapPt - 1);
   }
 }
 
-// ==========================================
-// MAIN PDF BUILDER
-// ==========================================
-
-export interface PdfBufferWithMeta {
-  buffer: Buffer;
-  pageCount: number;
-}
-
-export async function buildPdfBufferWithMeta(
-  resumeData: ResumeInput,
-  styleConfig?: ResumeThemeConfig
-): Promise<PdfBufferWithMeta> {
-  const theme: ResumeThemeConfig = styleConfig || DEFAULT_THEME_CONFIG;
-  const {
-    sectionOrder,
-    hiddenSections,
-    sectionTitles,
-    customSectionMap,
-  } = resolveResumeSectionConfig(resumeData, theme);
-  const fonts = getFontFamilyNames(theme.typography.fontFamily);
-  const sizes = getFontSizes(theme.typography.fontSizeScale);
-  const margins = getMargins(theme.layout.margins);
-  const contentWidth = PAGE_WIDTH - margins.left - margins.right;
-
-  const doc = new PDFDocument({
-    size: "LETTER",
-    margins: {
-      top: margins.top,
-      bottom: margins.bottom,
-      left: margins.left,
-      right: margins.right,
-    },
-    autoFirstPage: true,
-    bufferPages: true,
-  });
-
-  const chunks: Buffer[] = [];
-  doc.on("data", (chunk: Buffer) => chunks.push(chunk));
-
-  const pdfPromise = new Promise<Buffer>((resolve, reject) => {
-    doc.on("end", () => {
-      resolve(Buffer.concat(chunks));
-    });
-    doc.on("error", reject);
-  });
-
-  const headerStyle =
-    theme.layout.headerStyle ||
-    (theme.layout.headerAlignment === "center" ? "stacked_center" : "stacked_left");
+// --- Shared document header renderer (used by Resume & Cover Letter) ---
+function drawDocumentHeader(
+  ctx: PdfRenderCtx,
+  opts: {
+    name?: string;
+    professionalTitle?: string;
+    contactParts: string[];
+    linkItems: { label: string; url: string }[];
+  }
+) {
+  const { doc, theme, bodyFonts, headingFonts, contentWidth } = ctx;
+  const { margins, sizes, colors, headerStyle, nameCase, contactSeparator } = theme;
   const isCentered = headerStyle === "stacked_center";
-  const professionalTitle =
-    resumeData.professional_title?.trim() ||
-    theme.layout.professionalTitle?.trim();
+  const contactSep = ` ${contactSeparator} `;
 
-  // ===== CONTACT INFORMATION =====
-  const contactParts: string[] = [];
-  if (!isNA(resumeData.email)) contactParts.push(resumeData.email);
-  if (!resumeData.hide_phone && !isNA(resumeData.phone)) {
-    contactParts.push(resumeData.phone);
-  }
-  if (!resumeData.hide_location && !isNA(resumeData.location)) {
-    contactParts.push(resumeData.location);
-  }
-  if (!isNA(resumeData.header_note)) {
-    contactParts.push(resumeData.header_note!.trim());
-  }
-
-  // ===== LINKS =====
-  const linkItems: { label: string; url: string }[] = !hiddenSections.has("links")
-    ? normalizeLinksList(resumeData.links)
-        .filter((item) => item.label.trim() || item.url.trim())
-        .map((item) => ({
-          label: item.label.trim() || item.url.trim(),
-          url: normalizeLinkHref(item.url),
-        }))
-    : [];
-
-  /**
-   * Renders clickable hyperlinks on a single (or wrapped) aligned line across
-   * left, center, and right header styles.
-   */
   const renderClickableLinksLine = (
     items: { label: string; url: string }[],
     boxX: number,
     boxWidth: number,
     startY: number,
-    align: "left" | "center" | "right",
+    align: "left" | "center" | "right"
   ): number => {
     if (items.length === 0) return startY;
-    doc.font(fonts.regular).fontSize(sizes.contact);
-    const separator = " | ";
-    const sepWidth = doc.widthOfString(separator);
+    doc.font(bodyFonts.regular).fontSize(sizes.contact);
+    const sepWidth = doc.widthOfString(contactSep);
     const lineHeight = doc.currentLineHeight(true) + 2;
 
-    // Group items into wrapped lines that fit boxWidth
     const lines: { label: string; url: string }[][] = [];
     let currentLine: { label: string; url: string }[] = [];
     let currentLineWidth = 0;
@@ -1309,9 +1006,8 @@ export async function buildPdfBufferWithMeta(
     let y = startY;
     for (const line of lines) {
       const totalWidth = line.reduce(
-        (acc, item, i) =>
-          acc + doc.widthOfString(item.label) + (i > 0 ? sepWidth : 0),
-        0,
+        (acc, item, i) => acc + doc.widthOfString(item.label) + (i > 0 ? sepWidth : 0),
+        0
       );
       let cursorX = boxX;
       if (align === "center") {
@@ -1324,9 +1020,9 @@ export async function buildPdfBufferWithMeta(
         const item = line[i];
         const w = doc.widthOfString(item.label);
         doc
-          .font(fonts.regular)
+          .font(bodyFonts.regular)
           .fontSize(sizes.contact)
-          .fillColor(theme.colors.primary)
+          .fillColor(colors.primary)
           .text(item.label, cursorX, y, {
             width: w + 4,
             link: item.url,
@@ -1338,10 +1034,10 @@ export async function buildPdfBufferWithMeta(
 
         if (i < line.length - 1) {
           doc
-            .font(fonts.regular)
+            .font(bodyFonts.regular)
             .fontSize(sizes.contact)
-            .fillColor(theme.colors.secondary)
-            .text(separator, cursorX, y, {
+            .fillColor(colors.secondary)
+            .text(contactSep, cursorX, y, {
               width: sepWidth + 4,
               continued: false,
             });
@@ -1356,112 +1052,206 @@ export async function buildPdfBufferWithMeta(
     return y;
   };
 
+  const displayName = opts.name ? applyNameCase(opts.name, nameCase) : "";
+
   if (headerStyle === "split_twocol") {
-    // Two-Column Modern ATS Header
-    const leftWidth = Math.floor(contentWidth * 0.58);
+    const leftWidth = Math.floor(contentWidth * 0.56);
     const rightWidth = contentWidth - leftWidth - 10;
     const rightX = margins.left + leftWidth + 10;
     const topY = margins.top;
 
-    // LEFT: Name & Professional Title
     let leftEndY = topY;
-    if (resumeData.name) {
+    if (displayName) {
       doc
-        .font(fonts.bold)
-        .fontSize(sizes.name * 0.95)
-        .fillColor(theme.colors.primary)
-        .text(resumeData.name.toUpperCase(), margins.left, topY, {
-          width: leftWidth,
-          align: "left",
-        });
+        .font(headingFonts.bold)
+        .fontSize(sizes.name * 0.94)
+        .fillColor(colors.primary)
+        .text(displayName, margins.left, topY, { width: leftWidth, align: "left" });
       leftEndY = doc.y;
     }
-    if (professionalTitle) {
+    if (opts.professionalTitle) {
       doc
-        .font(fonts.bold)
+        .font(headingFonts.bold)
         .fontSize(sizes.heading)
-        .fillColor(theme.colors.secondary)
-        .text(professionalTitle, margins.left, leftEndY + 2, {
+        .fillColor(colors.secondary)
+        .text(opts.professionalTitle, margins.left, leftEndY + 1.5, {
           width: leftWidth,
           align: "left",
         });
       leftEndY = doc.y;
     }
 
-    // RIGHT: Contact Info & Links (right-aligned)
     let rightEndY = topY;
-    if (contactParts.length > 0) {
+    if (opts.contactParts.length > 0) {
       doc
-        .font(fonts.regular)
+        .font(bodyFonts.regular)
         .fontSize(sizes.contact)
-        .fillColor(theme.colors.secondary)
-        .text(contactParts.join(" | "), rightX, topY, {
+        .fillColor(colors.secondary)
+        .text(opts.contactParts.join(contactSep), rightX, topY, {
           width: rightWidth,
           align: "right",
         });
       rightEndY = doc.y;
     }
 
-    if (linkItems.length > 0) {
+    if (opts.linkItems.length > 0) {
       rightEndY = renderClickableLinksLine(
-        linkItems,
+        opts.linkItems,
         rightX,
         rightWidth,
         rightEndY + 2,
-        "right",
+        "right"
       );
     }
 
-    doc.y = Math.max(leftEndY, rightEndY) + 8;
+    doc.y = Math.max(leftEndY, rightEndY) + 4;
   } else {
-    // Stacked (Left or Center)
-    if (resumeData.name) {
+    if (displayName) {
       doc
-        .font(fonts.bold)
+        .font(headingFonts.bold)
         .fontSize(sizes.name)
-        .fillColor(theme.colors.primary)
-        .text(resumeData.name.toUpperCase(), margins.left, margins.top, {
+        .fillColor(colors.primary)
+        .text(displayName, margins.left, margins.top, {
           width: contentWidth,
           align: isCentered ? "center" : "left",
         });
-      doc.moveDown(0.15);
+      doc.moveDown(0.12);
     }
 
-    if (professionalTitle) {
+    if (opts.professionalTitle) {
       doc
-        .font(fonts.bold)
-        .fontSize(sizes.heading + 1)
-        .fillColor(theme.colors.secondary)
-        .text(professionalTitle, margins.left, doc.y, {
+        .font(headingFonts.bold)
+        .fontSize(sizes.heading + 0.5)
+        .fillColor(colors.secondary)
+        .text(opts.professionalTitle, margins.left, doc.y, {
           width: contentWidth,
           align: isCentered ? "center" : "left",
         });
-      doc.moveDown(0.2);
+      doc.moveDown(0.18);
     }
 
-    if (contactParts.length > 0) {
+    if (opts.contactParts.length > 0) {
       doc
-        .font(fonts.regular)
+        .font(bodyFonts.regular)
         .fontSize(sizes.contact)
-        .fillColor(theme.colors.secondary)
-        .text(contactParts.join(" | "), margins.left, doc.y, {
+        .fillColor(colors.secondary)
+        .text(opts.contactParts.join(contactSep), margins.left, doc.y, {
           width: contentWidth,
           align: isCentered ? "center" : "left",
         });
       doc.y += 2;
     }
 
-    if (linkItems.length > 0) {
+    if (opts.linkItems.length > 0) {
       renderClickableLinksLine(
-        linkItems,
+        opts.linkItems,
         margins.left,
         contentWidth,
         doc.y,
-        isCentered ? "center" : "left",
+        isCentered ? "center" : "left"
       );
       doc.y += 2;
     }
   }
+
+  if (theme.showHeaderDivider) {
+    const ruleY = doc.y + 4;
+    drawHorizontalRule(ctx, ruleY);
+    doc.y = ruleY + 6;
+  } else {
+    doc.y += 3;
+  }
+}
+
+// ==========================================
+// MAIN PDF BUILDER
+// ==========================================
+
+export interface PdfBufferWithMeta {
+  buffer: Buffer;
+  pageCount: number;
+}
+
+export async function buildPdfBufferWithMeta(
+  resumeData: ResumeInput,
+  styleConfig?: ResumeThemeConfig
+): Promise<PdfBufferWithMeta> {
+  const rawTheme: ResumeThemeConfig = styleConfig || DEFAULT_THEME_CONFIG;
+  const theme = normalizeThemeConfig(rawTheme);
+  const { sectionOrder, hiddenSections, sectionTitles, customSectionMap } =
+    resolveResumeSectionConfig(resumeData, rawTheme);
+
+  const { width: pageWidth, height: pageHeight } = theme.pageDimensions;
+  const contentWidth = pageWidth - theme.margins.left - theme.margins.right;
+
+  const doc = new PDFDocument({
+    size: [pageWidth, pageHeight],
+    margins: {
+      top: theme.margins.top,
+      bottom: theme.margins.bottom,
+      left: theme.margins.left,
+      right: theme.margins.right,
+    },
+    autoFirstPage: true,
+    bufferPages: true,
+  });
+
+  const bodyFonts = registerPdfFontFamily(doc, theme.bodyFont);
+  const headingFonts =
+    theme.headingFont === theme.bodyFont
+      ? bodyFonts
+      : registerPdfFontFamily(doc, theme.headingFont);
+
+  const ctx: PdfRenderCtx = {
+    doc,
+    theme,
+    bodyFonts,
+    headingFonts,
+    contentWidth,
+    pageWidth,
+    pageHeight,
+  };
+
+  const chunks: Buffer[] = [];
+  doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+
+  const pdfPromise = new Promise<Buffer>((resolve, reject) => {
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+  });
+
+  // Content professional title takes priority; legacy layout.professionalTitle kept only as fallback
+  const professionalTitle =
+    resumeData.professional_title?.trim() ||
+    rawTheme.layout?.professionalTitle?.trim();
+
+  const contactParts: string[] = [];
+  if (!isNA(resumeData.email)) contactParts.push(resumeData.email);
+  if (!resumeData.hide_phone && !isNA(resumeData.phone)) {
+    contactParts.push(resumeData.phone);
+  }
+  if (!resumeData.hide_location && !isNA(resumeData.location)) {
+    contactParts.push(resumeData.location);
+  }
+  if (!isNA(resumeData.header_note)) {
+    contactParts.push(resumeData.header_note!.trim());
+  }
+
+  const linkItems: { label: string; url: string }[] = !hiddenSections.has("links")
+    ? normalizeLinksList(resumeData.links)
+        .filter((item) => item.label.trim() || item.url.trim())
+        .map((item) => ({
+          label: item.label.trim() || item.url.trim(),
+          url: normalizeLinkHref(item.url),
+        }))
+    : [];
+
+  drawDocumentHeader(ctx, {
+    name: resumeData.name,
+    professionalTitle,
+    contactParts,
+    linkItems,
+  });
 
   // ===== DYNAMIC SECTIONS =====
   for (const section of sectionOrder) {
@@ -1469,125 +1259,45 @@ export async function buildPdfBufferWithMeta(
 
     const customSec = customSectionMap.get(section);
     if (customSec) {
-      const customTitle = (
-        customSec.title ||
-        sectionTitles[section] ||
-        "CUSTOM SECTION"
-      ).toUpperCase();
-      renderCustomSection(
-        doc,
-        customSec,
-        theme,
-        fonts,
-        sizes,
-        margins,
-        contentWidth,
-        customTitle
-      );
+      const customTitle =
+        customSec.title || sectionTitles[section] || "Custom Section";
+      renderCustomSection(ctx, customSec, customTitle);
       continue;
     }
 
     const resolvedLabel = sectionTitles[section];
     const hasCustomTitle =
       resolvedLabel && resolvedLabel !== PREDEFINED_SECTION_LABELS[section];
-    const title = (
-      hasCustomTitle
-        ? resolvedLabel
-        : DEFAULT_PDF_SECTION_TITLES[section] || section
-    ).toUpperCase();
+    const title = hasCustomTitle
+      ? resolvedLabel
+      : DEFAULT_PDF_SECTION_TITLES[section] || section;
 
     switch (section) {
       case "summary":
-        renderSummary(
-          doc,
-          resumeData,
-          theme,
-          fonts,
-          sizes,
-          margins,
-          contentWidth,
-          title
-        );
+        renderSummary(ctx, resumeData, title);
         break;
       case "skills":
-        renderSkills(
-          doc,
-          resumeData,
-          theme,
-          fonts,
-          sizes,
-          margins,
-          contentWidth,
-          title
-        );
+        renderSkills(ctx, resumeData, title);
         break;
       case "experience":
-        renderExperience(
-          doc,
-          resumeData,
-          theme,
-          fonts,
-          sizes,
-          margins,
-          contentWidth,
-          title
-        );
+        renderExperience(ctx, resumeData, title);
         break;
       case "education":
-        renderEducation(
-          doc,
-          resumeData,
-          theme,
-          fonts,
-          sizes,
-          margins,
-          contentWidth,
-          title
-        );
+        renderEducation(ctx, resumeData, title);
         break;
       case "projects":
-        renderProjects(
-          doc,
-          resumeData,
-          theme,
-          fonts,
-          sizes,
-          margins,
-          contentWidth,
-          title
-        );
+        renderProjects(ctx, resumeData, title);
         break;
       case "certifications":
-        renderCertifications(
-          doc,
-          resumeData,
-          theme,
-          fonts,
-          sizes,
-          margins,
-          contentWidth,
-          title
-        );
+        renderCertifications(ctx, resumeData, title);
         break;
       case "languages":
-        renderLanguages(
-          doc,
-          resumeData,
-          theme,
-          fonts,
-          sizes,
-          margins,
-          contentWidth,
-          title
-        );
+        renderLanguages(ctx, resumeData, title);
         break;
     }
   }
 
-  // Capture page count from buffered pages before finalizing the stream
   const pageCount = doc.bufferedPageRange()?.count || 1;
-
-  // Finalize PDF
   doc.end();
   const buffer = await pdfPromise;
   return { buffer, pageCount };
@@ -1621,29 +1331,45 @@ export interface CoverLetterPdfInput {
 
 /**
  * Compiles a pixel-perfect, ATS-standard Cover Letter PDF using PDFKit.
- * Harmonizes with the candidate's active ResumeThemeConfig styling.
+ * Fully harmonizes with the candidate's active ResumeThemeConfig (fonts, page
+ * size, margins, colors, header alignment, contact separator, divider style).
  */
 export async function buildCoverLetterPdfBuffer(
   input: CoverLetterPdfInput,
   styleConfig?: ResumeThemeConfig
 ): Promise<Buffer> {
-  const theme: ResumeThemeConfig = styleConfig || DEFAULT_THEME_CONFIG;
-  const fonts = getFontFamilyNames(theme.typography.fontFamily);
-  const sizes = getFontSizes(theme.typography.fontSizeScale);
-  const margins = getMargins(theme.layout.margins);
-  const contentWidth = PAGE_WIDTH - margins.left - margins.right;
+  const rawTheme: ResumeThemeConfig = styleConfig || DEFAULT_THEME_CONFIG;
+  const theme = normalizeThemeConfig(rawTheme);
+  const { width: pageWidth, height: pageHeight } = theme.pageDimensions;
+  const contentWidth = pageWidth - theme.margins.left - theme.margins.right;
 
   const doc = new PDFDocument({
-    size: "LETTER",
+    size: [pageWidth, pageHeight],
     margins: {
-      top: margins.top,
-      bottom: margins.bottom,
-      left: margins.left,
-      right: margins.right,
+      top: theme.margins.top,
+      bottom: theme.margins.bottom,
+      left: theme.margins.left,
+      right: theme.margins.right,
     },
     autoFirstPage: true,
     bufferPages: true,
   });
+
+  const bodyFonts = registerPdfFontFamily(doc, theme.bodyFont);
+  const headingFonts =
+    theme.headingFont === theme.bodyFont
+      ? bodyFonts
+      : registerPdfFontFamily(doc, theme.headingFont);
+
+  const ctx: PdfRenderCtx = {
+    doc,
+    theme,
+    bodyFonts,
+    headingFonts,
+    contentWidth,
+    pageWidth,
+    pageHeight,
+  };
 
   const chunks: Buffer[] = [];
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -1653,50 +1379,43 @@ export async function buildCoverLetterPdfBuffer(
     doc.on("error", reject);
   });
 
-  // 1. Candidate Letterhead Header
-  const candidateName = input.candidate.name?.trim() || "Candidate";
-  doc
-    .font(fonts.bold)
-    .fontSize(sizes.name * 0.9)
-    .fillColor(theme.colors.primary)
-    .text(candidateName.toUpperCase(), margins.left, margins.top, {
-      width: contentWidth,
-      align: "left",
-    });
-  doc.moveDown(0.2);
-
-  // Contact line
   const contactParts: string[] = [];
-  if (input.candidate.email && !isNA(input.candidate.email)) contactParts.push(input.candidate.email);
-  if (input.candidate.phone && !isNA(input.candidate.phone)) contactParts.push(input.candidate.phone);
-  if (input.candidate.location && !isNA(input.candidate.location)) contactParts.push(input.candidate.location);
-  for (const linkItem of normalizeLinksList(input.candidate.links)) {
-    contactParts.push(linkItem.label.trim() || linkItem.url.trim());
+  if (input.candidate.email && !isNA(input.candidate.email)) {
+    contactParts.push(input.candidate.email);
+  }
+  if (input.candidate.phone && !isNA(input.candidate.phone)) {
+    contactParts.push(input.candidate.phone);
+  }
+  if (input.candidate.location && !isNA(input.candidate.location)) {
+    contactParts.push(input.candidate.location);
   }
 
-  if (contactParts.length > 0) {
-    doc
-      .font(fonts.regular)
-      .fontSize(sizes.contact)
-      .fillColor(theme.colors.secondary)
-      .text(contactParts.join("  |  "), margins.left, doc.y, {
-        width: contentWidth,
-        align: "left",
-      });
-    doc.y += 4;
-  }
+  const linkItems = normalizeLinksList(input.candidate.links)
+    .filter((item) => item.label.trim() || item.url.trim())
+    .map((item) => ({
+      label: item.label.trim() || item.url.trim(),
+      url: normalizeLinkHref(item.url),
+    }));
 
-  // Divider Rule
-  const ruleY = doc.y + 4;
-  doc
-    .moveTo(margins.left, ruleY)
-    .lineTo(PAGE_WIDTH - margins.right, ruleY)
-    .strokeColor(theme.colors.divider)
-    .lineWidth(theme.layout.dividerThickness || 1)
-    .stroke();
-  doc.y = ruleY + 16;
+  // Use matching header layout with forced subtle rule separating letterhead from body
+  drawDocumentHeader(
+    {
+      ...ctx,
+      theme: {
+        ...theme,
+        sizes: { ...theme.sizes, name: Math.max(16, theme.sizes.name * 0.9) },
+        showHeaderDivider: true,
+      },
+    },
+    {
+      name: input.candidate.name?.trim() || "Candidate",
+      contactParts,
+      linkItems,
+    }
+  );
 
-  // 2. Date & Recipient Details
+  doc.y += 10;
+
   const displayDate =
     input.date ||
     new Date().toLocaleDateString("en-US", {
@@ -1705,66 +1424,55 @@ export async function buildCoverLetterPdfBuffer(
       year: "numeric",
     });
 
-  const lineGap =
-    theme.typography.lineSpacing === "tight"
-      ? 1.5
-      : theme.typography.lineSpacing === "relaxed"
-      ? 3.5
-      : 2.5;
+  const bodyLineGap = Math.max(1.5, theme.lineGap + 0.5);
 
   doc
-    .font(fonts.regular)
-    .fontSize(sizes.body)
+    .font(bodyFonts.regular)
+    .fontSize(theme.sizes.body)
     .fillColor(theme.colors.secondary)
-    .text(displayDate, margins.left, doc.y, { width: contentWidth });
+    .text(displayDate, theme.margins.left, doc.y, { width: contentWidth });
   doc.y += 12;
 
-  // Recipient block
   doc
-    .font(fonts.bold)
-    .fontSize(sizes.body)
+    .font(bodyFonts.bold)
+    .fontSize(theme.sizes.body)
     .fillColor(theme.colors.text)
-    .text("Hiring Team", margins.left, doc.y, { width: contentWidth });
+    .text("Hiring Team", theme.margins.left, doc.y, { width: contentWidth });
   doc.y += 2;
   doc
-    .font(fonts.regular)
-    .fontSize(sizes.body)
+    .font(bodyFonts.regular)
+    .fontSize(theme.sizes.body)
     .fillColor(theme.colors.secondary)
-    .text(input.company, margins.left, doc.y, { width: contentWidth });
+    .text(input.company, theme.margins.left, doc.y, { width: contentWidth });
   doc.y += 14;
 
-  // Subject line
   doc
-    .font(fonts.bold)
-    .fontSize(sizes.body + 0.5)
+    .font(headingFonts.bold)
+    .fontSize(theme.sizes.body + 0.5)
     .fillColor(theme.colors.primary)
-    .text(`RE: Application for ${input.jobTitle}`, margins.left, doc.y, {
+    .text(`RE: Application for ${input.jobTitle}`, theme.margins.left, doc.y, {
       width: contentWidth,
     });
   doc.y += 14;
 
-  // 3. Body Content
-  // Split raw content by double-newlines (paragraphs)
   const rawParagraphs = input.content
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean);
 
   for (const para of rawParagraphs) {
-    const isSignOff =
-      /^sincerely,|^best regards,|^regards,|^thank you,/i.test(para);
-
+    const isSignOff = /^sincerely,|^best regards,|^regards,|^thank you,/i.test(para);
     if (isSignOff) {
       doc.y += 8;
     }
 
     doc
-      .font(fonts.regular)
-      .fontSize(sizes.body)
+      .font(bodyFonts.regular)
+      .fontSize(theme.sizes.body)
       .fillColor(theme.colors.text)
-      .text(para, margins.left, doc.y, {
+      .text(para, theme.margins.left, doc.y, {
         width: contentWidth,
-        lineGap,
+        lineGap: bodyLineGap,
         align: "left",
       });
     doc.y += 10;

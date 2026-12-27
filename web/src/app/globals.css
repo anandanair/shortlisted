@@ -862,3 +862,103 @@ progress.setup-progress::-moz-progress-bar {
   --tw-prose-th-borders: var(--border-strong);
   --tw-prose-td-borders: var(--border);
 }
+
+/* Bundled Resume Studio fonts (used strictly by template mini-thumbnails, never the app UI). */
+@font-face {
+  font-family: "ResumeInter";
+  src: url("/fonts/inter/regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeInter";
+  src: url("/fonts/inter/bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeLato";
+  src: url("/fonts/lato/regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeLato";
+  src: url("/fonts/lato/bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeSourceSans3";
+  src: url("/fonts/source-sans-3/regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeSourceSans3";
+  src: url("/fonts/source-sans-3/bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeRoboto";
+  src: url("/fonts/roboto/regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeRoboto";
+  src: url("/fonts/roboto/bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeLora";
+  src: url("/fonts/lora/regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeLora";
+  src: url("/fonts/lora/bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeEBGaramond";
+  src: url("/fonts/eb-garamond/regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeEBGaramond";
+  src: url("/fonts/eb-garamond/bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeLibreBaskerville";
+  src: url("/fonts/libre-baskerville/regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ResumeLibreBaskerville";
+  src: url("/fonts/libre-baskerville/bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}

@@ -10,7 +10,7 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 import { Resume, ResumeThemeConfig } from "@/types";
-import { PAGE_WIDTH_PX, PAGE_HEIGHT_PX } from "@/lib/resume-preview";
+import { getPageDimensionsPx } from "@/lib/resume-preview";
 import { Loader2, AlertTriangle } from "lucide-react";
 
 // Dynamically import PdfViewer with ssr: false to completely prevent
@@ -212,8 +212,10 @@ const ResumePreviewCanvas = forwardRef<
     };
   }, []);
 
-  const pageWidth = PAGE_WIDTH_PX * scale;
-  const pageHeight = PAGE_HEIGHT_PX * scale;
+  const pageSize = theme.layout?.pageSize || "letter";
+  const dims = getPageDimensionsPx(pageSize);
+  const pageWidth = dims.width * scale;
+  const pageHeight = dims.height * scale;
 
   return (
     <div
@@ -267,6 +269,7 @@ const ResumePreviewCanvas = forwardRef<
         <PdfViewer
           pdfData={pdfData}
           scale={scale}
+          pageSize={pageSize}
           onPageCountChange={(count) => {
             onPageCountChangeRef.current?.(count);
           }}

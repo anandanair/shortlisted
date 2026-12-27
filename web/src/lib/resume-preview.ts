@@ -1,16 +1,26 @@
-import { ResumeThemeConfig, ResumeSectionKey } from "@/types";
+import { ResumeThemeConfig, ResumeSectionKey, PageSizeOption } from "@/types";
+import { getPageDimensions } from "@/lib/resume-theme-utils";
+import { getPreviewCssFontFamily } from "@/lib/resume-fonts";
 
 /**
  * Shared calibration constants for the 1:1 HTML resume preview.
  *
  * These values mirror the PDFKit typesetting engine (web/src/lib/pdf.ts) at
- * 72dpi, where 1 PDF point == 1 CSS pixel on a 612px-wide US Letter page.
- * Any change here must be reflected in the PDF engine to stay pixel-accurate.
+ * 72dpi, where 1 PDF point == 1 CSS pixel on a US Letter (612x792) or
+ * A4 (595.28x841.89) page.
  */
 
 export const PAGE_WIDTH_PX = 612; // 8.5" letter at 72dpi
 export const PAGE_HEIGHT_PX = 792; // 11" letter at 72dpi
 export const ONE_PAGE_TOLERANCE_PX = 795; // Small buffer for rounding
+
+export function getPageDimensionsPx(pageSize?: PageSizeOption): {
+  width: number;
+  height: number;
+} {
+  const dim = getPageDimensions(pageSize);
+  return { width: dim.width, height: dim.height };
+}
 
 export const SECTION_LABELS: Record<ResumeSectionKey, string> = {
   summary: "Professional Summary",
@@ -70,14 +80,7 @@ export function getPreviewFontSizes(
 export function getPreviewFontFamily(
   fontFamily: ResumeThemeConfig["typography"]["fontFamily"]
 ): string {
-  switch (fontFamily) {
-    case "Times-Roman":
-      return "Georgia, 'Times New Roman', Times, serif";
-    case "Courier":
-      return "'Courier New', Courier, monospace";
-    default:
-      return "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-  }
+  return getPreviewCssFontFamily(fontFamily);
 }
 
 export function getPreviewPadding(
