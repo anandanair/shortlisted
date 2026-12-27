@@ -27,7 +27,10 @@ export default async function ResumeStudioPage({
   const onPhone = isPhoneRequest(await headers());
 
   const defaultTab =
-    resolvedSearchParams?.tab === "style" ? "style" : "content";
+    resolvedSearchParams?.tab === "style" ||
+    resolvedSearchParams?.tab === "design"
+      ? "style"
+      : "content";
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1720px] flex-col px-1 sm:px-3">

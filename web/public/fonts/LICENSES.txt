@@ -1,0 +1,15 @@
+Bundled Resume Studio Fonts — SIL Open Font License 1.1 (OFL-1.1)
+
+All font families in this directory are distributed under the SIL Open Font
+License, Version 1.1 (https://scripts.sil.org/OFL), except Roboto which is
+licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+/ OFL-1.1 (Google Fonts distribution).
+
+Families:
+- Inter (inter/): Rasmus Andersson — OFL-1.1
+- Lato (lato/): Łukasz Dziedzic — OFL-1.1
+- Source Sans 3 (source-sans-3/): Adobe — OFL-1.1
+- Roboto (roboto/): Christian Robertson / Google — OFL-1.1
+- Lora (lora/): Cyreal — OFL-1.1
+- EB Garamond (eb-garamond/): Georg Duffner / Octavio Pardo — OFL-1.1
+- Libre Baskerville (libre-baskerville/): Impallari Type — OFL-1.1

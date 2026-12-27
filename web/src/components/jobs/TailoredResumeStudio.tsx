@@ -750,24 +750,8 @@ export default function TailoredResumeStudio({
               </p>
             </div>
 
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto custom-scrollbar p-3 pb-24 sm:p-4 sm:pb-24">
-              {activeTab === "content" && (
-                <ResumeFormFields
-                  formData={formData}
-                  updateField={updateField}
-                  updateNestedField={updateNestedField}
-                  updateLinkField={updateLinkField}
-                  addArrayItem={addArrayItem}
-                  removeArrayItem={removeArrayItem}
-                  moveArrayItem={moveArrayItem}
-                  editorMode="tailored"
-                  masterResume={masterResume}
-                  onAiAssist={handleInlineAiAssist}
-                  aiAssistBusyKey={aiAssistBusyKey}
-                />
-              )}
-
-              {activeTab === "style" && (
+            {activeTab === "style" ? (
+              <div className="min-h-0 flex-1 flex flex-col">
                 <ResumeStyleSidebar
                   theme={theme}
                   onThemeChange={setTheme}
@@ -780,36 +764,54 @@ export default function TailoredResumeStudio({
                   isSavingPersona={false}
                   showPersonaManagement={false}
                 />
-              )}
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto custom-scrollbar p-3 pb-24 sm:p-4 sm:pb-24">
+                {activeTab === "content" && (
+                  <ResumeFormFields
+                    formData={formData}
+                    updateField={updateField}
+                    updateNestedField={updateNestedField}
+                    updateLinkField={updateLinkField}
+                    addArrayItem={addArrayItem}
+                    removeArrayItem={removeArrayItem}
+                    moveArrayItem={moveArrayItem}
+                    editorMode="tailored"
+                    masterResume={masterResume}
+                    onAiAssist={handleInlineAiAssist}
+                    aiAssistBusyKey={aiAssistBusyKey}
+                  />
+                )}
 
-              {activeTab === "fit" && (
-                <JobFitPanel
-                  job={initialJob}
-                  draft={formData}
-                  masterResume={masterResume}
-                  score={liveScore}
-                  startScore={startScore}
-                  isRescoring={isRescoring}
-                  onRescore={handleRescoreDraft}
-                  onAddExperience={(exp) => {
-                    addArrayItem("experience", { ...exp, hidden: false });
-                    toast.success(`Added "${exp.job_title}"`);
-                  }}
-                  onAddProject={(proj) => {
-                    addArrayItem("projects", { ...proj, hidden: false });
-                    toast.success(`Added "${proj.name}"`);
-                  }}
-                  onAddCustomSection={(cs) => {
-                    const { sectionOrder } = resolveResumeSectionConfig(formData);
-                    updateField("custom_sections", [...(formData.custom_sections || []), cs]);
-                    if (!sectionOrder.includes(cs.id)) {
-                      updateField("section_order", [...sectionOrder, cs.id]);
-                    }
-                    toast.success(`Added "${cs.title}"`);
-                  }}
-                />
-              )}
-            </div>
+                {activeTab === "fit" && (
+                  <JobFitPanel
+                    job={initialJob}
+                    draft={formData}
+                    masterResume={masterResume}
+                    score={liveScore}
+                    startScore={startScore}
+                    isRescoring={isRescoring}
+                    onRescore={handleRescoreDraft}
+                    onAddExperience={(exp) => {
+                      addArrayItem("experience", { ...exp, hidden: false });
+                      toast.success(`Added "${exp.job_title}"`);
+                    }}
+                    onAddProject={(proj) => {
+                      addArrayItem("projects", { ...proj, hidden: false });
+                      toast.success(`Added "${proj.name}"`);
+                    }}
+                    onAddCustomSection={(cs) => {
+                      const { sectionOrder } = resolveResumeSectionConfig(formData);
+                      updateField("custom_sections", [...(formData.custom_sections || []), cs]);
+                      if (!sectionOrder.includes(cs.id)) {
+                        updateField("section_order", [...sectionOrder, cs.id]);
+                      }
+                      toast.success(`Added "${cs.title}"`);
+                    }}
+                  />
+                )}
+              </div>
+            )}
           </aside>
         )}
 

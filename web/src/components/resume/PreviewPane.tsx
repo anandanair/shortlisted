@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import type { Resume, ResumeThemeConfig } from "@/types";
-import { PAGE_WIDTH_PX } from "@/lib/resume-preview";
+import { getPageDimensionsPx } from "@/lib/resume-preview";
 import { computeAutoFitThemeForOnePage } from "@/lib/resume-sections";
 import ResumePreviewCanvas from "./ResumePreviewCanvas";
 
@@ -46,19 +46,22 @@ export default function PreviewPane({
   const viewportRef = useRef<HTMLDivElement>(null);
   const scale = Number((fitScale * zoom).toFixed(3));
 
+  const pageSize = theme.layout?.pageSize || "letter";
+  const pageWidthPx = getPageDimensionsPx(pageSize).width;
+
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
     const measure = () => {
       const style = getComputedStyle(el);
       const inner = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      if (inner > 0) setFitScale(Math.min(1.4, Math.max(0.4, inner / PAGE_WIDTH_PX)));
+      if (inner > 0) setFitScale(Math.min(1.4, Math.max(0.4, inner / pageWidthPx)));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [pageWidthPx]);
 
   const tooLong = targetPages !== undefined && pageCount > targetPages;
 

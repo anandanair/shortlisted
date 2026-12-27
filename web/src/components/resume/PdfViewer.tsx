@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { PAGE_WIDTH_PX, PAGE_HEIGHT_PX } from "@/lib/resume-preview";
+import type { PageSizeOption } from "@/types";
+import { getPageDimensionsPx } from "@/lib/resume-preview";
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -13,6 +14,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 interface PdfViewerProps {
   pdfData: Uint8Array | null;
   scale?: number;
+  pageSize?: PageSizeOption;
   onPageCountChange?: (numPages: number) => void;
 }
 
@@ -21,11 +23,12 @@ interface PdfViewerProps {
  * (Adobe Acrobat, Chrome PDF Viewer, macOS Preview).
  *
  * Each page is rendered as an individual paper sheet with clean drop shadows
- * and natural spacing, with zero distracting construction lines or dashed banners.
+ * and natural spacing, supporting both US Letter and A4 accurately.
  */
 export default function PdfViewer({
   pdfData,
   scale = 1.0,
+  pageSize = "letter",
   onPageCountChange,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(1);
@@ -43,8 +46,9 @@ export default function PdfViewer({
     onPageCountChange?.(count);
   };
 
-  const pageWidth = PAGE_WIDTH_PX * scale;
-  const pageHeight = PAGE_HEIGHT_PX * scale;
+  const dims = getPageDimensionsPx(pageSize);
+  const pageWidth = dims.width * scale;
+  const pageHeight = dims.height * scale;
 
   if (!fileSource) return null;
 

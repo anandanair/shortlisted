@@ -467,21 +467,55 @@ export interface DashboardStats {
 
 // --- Resume Style & Theme Interfaces ---
 
-export type FontFamilyOption = "Helvetica" | "Times-Roman" | "Courier";
+export type FontFamilyOption =
+  | "Helvetica"
+  | "Times-Roman"
+  | "Courier"
+  | "Inter"
+  | "Lato"
+  | "Source-Sans-3"
+  | "Roboto"
+  | "Lora"
+  | "EB-Garamond"
+  | "Libre-Baskerville";
+
+export type HeadingFontFamilyOption = FontFamilyOption | "same";
 export type FontSizeScaleOption = "compact" | "normal" | "spacious";
 export type LineSpacingOption = "tight" | "normal" | "relaxed";
+export type PageSizeOption = "letter" | "a4";
 export type HeaderAlignmentOption = "left" | "center";
 export type HeaderStyleOption =
   | "stacked_left"
   | "stacked_center"
   | "split_twocol";
-export type SkillsLayoutOption = "grid_3col" | "inline_wrap";
+export type SkillsLayoutOption =
+  | "grid_3col"
+  | "grid_2col"
+  | "inline_wrap"
+  | "chips";
+export type SkillsSeparatorOption = "•" | "," | "|";
 export type MarginsOption = "compact" | "normal" | "wide";
 export type HeadingStyleOption =
   | "underline"
+  | "top_bottom_rule"
+  | "short_accent_rule"
+  | "double_rule"
   | "left_bar"
   | "shaded_pill"
   | "borderless";
+export type DividerStyleOption = "solid" | "dashed" | "dotted";
+export type BulletSymbolOption = "•" | "–" | "▪" | "▸";
+export type EntryHeaderLayoutOption =
+  | "title_first"
+  | "company_first"
+  | "compact_inline";
+export type DatePlacementOption = "right" | "inline";
+export type DateSeparatorOption = "–" | "-" | "to";
+export type ContactSeparatorOption = "|" | "•" | "·";
+export type HeadingCaseOption = "uppercase" | "title" | "small_caps";
+export type NameCaseOption = "uppercase" | "title";
+export type ColorModeOption = "accent" | "custom";
+
 export type ResumeSectionKey =
   | "summary"
   | "skills"
@@ -495,8 +529,15 @@ export interface ResumeThemeConfig {
   preset: string;
   typography: {
     fontFamily: FontFamilyOption;
+    headingFontFamily?: HeadingFontFamilyOption;
     fontSizeScale: FontSizeScaleOption;
     lineSpacing: LineSpacingOption;
+    bodySizePt?: number;
+    nameSizePt?: number;
+    headingSizePt?: number;
+    lineHeight?: number;
+    headingCase?: HeadingCaseOption;
+    nameCase?: NameCaseOption;
   };
   colors: {
     primary: string;
@@ -504,16 +545,34 @@ export interface ResumeThemeConfig {
     text: string;
     light: string;
     divider: string;
+    colorMode?: ColorModeOption;
   };
   layout: {
+    pageSize?: PageSizeOption;
     headerAlignment: HeaderAlignmentOption;
     headerStyle?: HeaderStyleOption;
+    showHeaderDivider?: boolean;
+    contactSeparator?: ContactSeparatorOption;
     professionalTitle?: string;
     showDividers: boolean;
     dividerThickness: number;
+    dividerStyle?: DividerStyleOption;
     skillsLayout: SkillsLayoutOption;
+    skillsSeparator?: SkillsSeparatorOption;
     margins: MarginsOption;
+    marginTopPt?: number;
+    marginBottomPt?: number;
+    marginLeftPt?: number;
+    marginRightPt?: number;
+    sectionGapPt?: number;
+    entryGapPt?: number;
+    bulletGapPt?: number;
     headingStyle?: HeadingStyleOption;
+    bulletSymbol?: BulletSymbolOption;
+    entryHeaderLayout?: EntryHeaderLayoutOption;
+    datePlacement?: DatePlacementOption;
+    dateSeparator?: DateSeparatorOption;
+    showTechnologiesLabel?: boolean;
     sectionOrder: ResumeSectionKey[];
     hiddenSections?: ResumeSectionKey[];
     customSectionTitles?: Partial<Record<ResumeSectionKey, string>>;
