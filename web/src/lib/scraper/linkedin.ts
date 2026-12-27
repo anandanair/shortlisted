@@ -2,6 +2,7 @@ import * as cheerio from "cheerio";
 import type { ScrapedJob, CandidateJob, LinkedInConfig } from "./types";
 import { convertHtmlToMarkdown } from "./html-to-markdown";
 import { resolveGeoLocation } from "../setup/geoLocations";
+import { linkedInJobState } from "./linkedin-page";
 import { LinkedInRunGuard, acceptLanguageFor, guardedLinkedInFetch } from "./linkedin-transport";
 
 function sleep(ms: number) {
@@ -196,8 +197,13 @@ export async function fetchLinkedInJobDetails(
   }
 
   const responseText = result.html;
-  if (/no longer accepting applications/i.test(responseText)) onGone?.();
-  const postedAt = candidateFallback?.posted_at || new Date().toISOString();
+  const state = linkedInJobState(responseText, result.finalUrl, jobId);
+  if (state !== "open") onGone?.();
+  if (state === "other_job") {
+    console.log(`[LinkedIn] Job ID ${jobId} is gone: LinkedIn shows another job instead.`);
+    return null;
+  }
+  const postedAt = candidateFallback?.posted_at ?? null;
 
   try {
     const $ = cheerio.load(responseText);

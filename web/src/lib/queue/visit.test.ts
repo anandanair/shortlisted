@@ -228,7 +228,7 @@ describe("when something goes wrong", () => {
   });
 
   it("a closed job leaves the queue, and an unreadable one gets another try", async () => {
-    linkedInAnswer = (kind) => (kind === "search" ? null : opened.length === 1 ? 404 : opened.length === 2 ? `${LONG} No longer accepting applications` : "Too short");
+    linkedInAnswer = (kind) => (kind === "search" ? null : opened.length === 1 ? 404 : opened.length === 2 ? `${LONG}</p></div><figure class="closed-job">No longer accepting applications</figure>` : "Too short");
     const { reads } = await visit(0);
     expect(reads.linkedin).toMatchObject({ opened: 5, closed: 2, failed: 3 });
     expect((await rows("tries = 1")).every((r) => r.status === "waiting" && r.next_try_at)).toBe(true);
