@@ -31,6 +31,29 @@ It runs on your own computer as a desktop app for Windows and Mac. You bring you
 
 ---
 
+## **Website & Autofill Extension**
+
+[![Apply to jobs in seconds with Zapply.](apply-faster-banner.png)](https://app.zapply.jobs/onboarding/?ref=github-cta-anandanair)
+
+Explore Zapply’s website and check out:
+
+- Our Chrome extension, which autofills job applications in seconds.
+- A dedicated job board featuring the latest openings across various roles.
+- User accounts with multiple profiles for different resume types and roles.
+- Job application tracking with streaks and commitment awards.
+
+Experience an advanced career journey with us! 🚀
+
+<p align="center">
+  <a href="https://app.zapply.jobs/onboarding/?ref=github-cta-anandanair">
+    <img src="get-started-button.png" alt="Visit Zapply" width="700">
+  </a>
+</p>
+
+<p align="right"><sub>Sponsored by Zapply</sub></p>
+
+---
+
 ## ✨ Why Shortlisted?
 
 - **It does the searching for you.** Shortlisted checks LinkedIn, company career pages (Greenhouse, Lever, Ashby), RemoteOK and Singapore's CareersFuture every hour, for any job title and any country.
