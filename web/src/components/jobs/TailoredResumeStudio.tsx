@@ -22,6 +22,7 @@ import {
 } from "@/lib/resume-sections";
 import PreviewPane from "@/components/resume/PreviewPane";
 import JobFitPanel from "@/components/jobs/tailored/JobFitPanel";
+import { polishTarget } from "@/components/jobs/tailored/polishTarget";
 import { useCoverLetter } from "@/components/cover-letter/CoverLetterProvider";
 import { UnsavedChangesBar } from "@/components/shared/UnsavedChangesBar";
 import { iconPill, segmentItem, segmentTrack } from "@/components/shared/surfaces";
@@ -364,53 +365,16 @@ export default function TailoredResumeStudio({
     setAiAssistBusyKey(busyKey);
 
     try {
-      let currentText = "";
-      let currentBullets: string[] = [];
-
-      if (req.targetType === "summary") {
-        currentText = formData.summary || "";
-      } else if (req.targetType === "experience" && typeof req.index === "number") {
-        const exp = formData.experience?.[req.index];
-        currentBullets =
-          exp?.bullets && exp.bullets.length > 0
-            ? exp.bullets
-            : exp?.description
-              ? exp.description.split("\n").filter(Boolean)
-              : [];
-      } else if (req.targetType === "project" && typeof req.index === "number") {
-        const proj = formData.projects?.[req.index];
-        currentBullets =
-          proj?.bullets && proj.bullets.length > 0
-            ? proj.bullets
-            : proj?.description
-              ? proj.description.split("\n").filter(Boolean)
-              : [];
-      } else if (
-        req.targetType === "custom_entry" &&
-        req.customSectionId &&
-        typeof req.index === "number"
-      ) {
-        const sec = (formData.custom_sections || []).find(
-          (s) => s.id === req.customSectionId,
-        );
-        const entry = sec?.entries?.[req.index];
-        currentBullets =
-          entry?.bullets && entry.bullets.length > 0
-            ? entry.bullets
-            : entry?.description
-              ? entry.description.split("\n").filter(Boolean)
-              : [];
-      }
+      const target = polishTarget(formData, req);
+      if (!target) return;
 
       const res = await fetch(`/api/jobs/${jobId}/tailor-assist`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          targetType: req.targetType,
+          target,
           action: req.action,
           customPrompt: req.customPrompt,
-          currentText,
-          currentBullets,
           curationPlan: formData.curation_plan || null,
         }),
       });
@@ -466,7 +430,15 @@ export default function TailoredResumeStudio({
         }));
       }
 
-      toast.success("AI edit added", { description: "Save to keep it." });
+      const kept = Number(data.keptLines) || 0;
+      const lines = req.targetType === "summary" ? 1 : (data.bullets?.length ?? 0);
+      if (kept > 0 && kept >= lines) {
+        toast.info("Nothing changed", { description: "The AI's version said more than your main resume." });
+      } else {
+        toast.success("AI edit added", {
+          description: kept === 0 ? "Save to keep it." : `${kept === 1 ? "1 line stays as it was" : `${kept} lines stay as they were`}. Save to keep the rest.`,
+        });
+      }
     } catch (err: any) {
       toast.error(err.message || "AI polish failed");
     } finally {

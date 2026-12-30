@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { startOfTodayIso } from "@/lib/daily-limits";
+import { jobsWithDraft } from "@/lib/tailoring/drafts";
 import { listWaitingForResume, resumesLeftToday } from "@/lib/tailoring/tailor-job";
 
 /**
@@ -22,10 +23,12 @@ export async function closedJobsCheckDue(supabase: SupabaseClient, timezone: str
 /** After tailoring failed, it waits this long, so a wrong key isn't tried every hour. */
 const TAILOR_AGAIN_MS = 6 * 3_600_000;
 
-/** Jobs the user is interested in still need a resume, and today's limit allows one. */
+/** Jobs the user is interested in still need a resume, and today's limit allows one or it only needs its check. */
 export async function tailoringDue(supabase: SupabaseClient, now: Date = new Date()): Promise<boolean> {
+  const waiting = await listWaitingForResume(supabase, 500);
+  if (waiting.length === 0) return false;
   const { left } = await resumesLeftToday(supabase);
-  if ((await listWaitingForResume(supabase, Math.min(left, 1))).length === 0) return false;
+  if (left <= 0 && (await jobsWithDraft(supabase, waiting.map((j) => j.job_id))).size === 0) return false;
   const { data, error } = await supabase
     .from("automation_runs")
     .select("status, metrics")

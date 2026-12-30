@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { toast } from "sonner";
 import { copyToClipboard } from "@/lib/clipboard";
 import {
   ArrowRight,
   Briefcase,
   Check,
+  ChevronDown,
   Copy,
   FolderOpen,
   LayoutList,
@@ -14,7 +16,8 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
-import type { CustomSection, Experience, Job, Project, Resume } from "@/types";
+import type { CustomSection, Experience, Job, KeptLine, Project, Resume } from "@/types";
+import { KeptLines } from "@/components/jobs/tailored/CheckedMark";
 import { jobKeywords, keywordCoverage, leftOutFromMaster } from "@/lib/tailoring-fit";
 
 const panel = "rounded-2xl border border-border/70 bg-card p-4 shadow-xs";
@@ -118,6 +121,8 @@ export default function JobFitPanel({
           {job ? `${job.job_title} at ${job.company}` : "the job description"}.
         </p>
       </section>
+
+      {Boolean(plan?.fact_check?.kept?.length) && <NotTakenOver kept={plan!.fact_check!.kept} />}
 
       {/* Keywords */}
       {keywords.length > 0 && (
@@ -268,6 +273,29 @@ export default function JobFitPanel({
         </a>
       )}
     </div>
+  );
+}
+
+/** Lines of the AI the fact check didn't accept. */
+function NotTakenOver({ kept }: { kept: KeptLine[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className={panel}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold text-foreground cursor-pointer"
+      >
+        {kept.length === 1 ? "1 AI line not used" : `${kept.length} AI lines not used`}
+        <ChevronDown className={`size-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="mt-3">
+          <KeptLines kept={kept} />
+        </div>
+      )}
+    </section>
   );
 }
 

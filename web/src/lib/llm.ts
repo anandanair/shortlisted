@@ -22,10 +22,12 @@ import {
 import {
   validateAndHealResume,
   auditTailoredResumeGrounding,
-  applyDeterministicSafeFallback,
-  getVerifiedMissingSkills,
+  restoreOriginals,
   type TailoredResumePayload,
 } from "./resume-tailor-guardrails";
+import { totalWorkYears } from "./tailoring/fact-check";
+import { checkDraft, type CheckedResume, type CheckOptions, type TailoredDraft } from "./tailoring/check-draft";
+import { readWritten, writerLines } from "./tailoring/writer-lines";
 import {
   DEFAULT_TAILORING_PREFERENCES,
   normalizeLinksList,
@@ -43,7 +45,7 @@ export {
   callLLMWithResult,
   validateAndHealResume,
   auditTailoredResumeGrounding,
-  applyDeterministicSafeFallback,
+  restoreOriginals,
   type CallLLMOptions,
   type LLMResult,
   type ThinkingMode,
@@ -284,7 +286,7 @@ export function formatResumeToText(resumeData: any, options: { includeContact?: 
  * Replaces occurrences of the hiring company name in the job description
  * so the LLM never leaks the target company name into the tailored resume.
  */
-function scrubCompanyName(text: string, company?: string): string {
+export function scrubCompanyName(text: string, company?: string): string {
   if (!text) return "N/A";
   const cleanCompany = (company || "").trim();
   if (cleanCompany.length < 2) return text;
@@ -317,6 +319,11 @@ export function extractJsonFromText(text: string): any {
       `Failed to extract valid JSON from LLM response. Raw output:\n${text.slice(0, 300)}`,
     );
   }
+}
+
+export interface TailorOptions {
+  /** Another model of the same provider, to compare models. Otherwise the one in Settings. */
+  model?: string;
 }
 
 /**
@@ -380,6 +387,7 @@ export async function curateResumeStrategy(
     description: string;
   },
   preferences?: Partial<TailoringPreferences> | null,
+  options: TailorOptions = {},
 ): Promise<CurationPlan> {
   const effectivePrefs = resolveEffectiveTailoringPreferences(baseResume, preferences);
   const { hiddenSections } = resolveResumeSectionConfig(baseResume);
@@ -461,6 +469,8 @@ ${cleanDescription}
 
 ---
 
+Today's date: ${new Date().toISOString().slice(0, 10)}. Total time at work, from the job dates: ${totalWorkYears(visibleExperiences).toFixed(1)} years.
+
 Candidate's Master Resume Profile:
 ${JSON.stringify(sanitizedResumeProfile, null, 2)}
 
@@ -490,6 +500,7 @@ Return valid JSON matching this schema:
 }`;
 
   const raw = await callLLM({
+    modelOverride: options.model,
     prompt,
     systemPrompt,
     temperature: 0.3,
@@ -570,16 +581,16 @@ export async function writeTailoredResumeContent(
   },
   curationPlan: CurationPlan,
   preferences?: Partial<TailoringPreferences> | null,
+  options: TailorOptions = {},
 ): Promise<any> {
   const effectivePrefs = resolveEffectiveTailoringPreferences(baseResume, preferences);
   const { hiddenSections } = resolveResumeSectionConfig(baseResume);
-  const visibleExperiences = (baseResume.experience || []).filter((e) => !e?.hidden);
   const selectedCustomSet = new Set(
     (curationPlan.selected_custom_section_ids || []).map((id) =>
       id.trim().toLowerCase(),
     ),
   );
-  const selectedCustomSections = (baseResume.custom_sections || [])
+  const sectionIds = (baseResume.custom_sections || [])
     .filter(
       (cs) =>
         cs &&
@@ -587,11 +598,7 @@ export async function writeTailoredResumeContent(
         (cs.always_include !== false ||
           selectedCustomSet.has(cs.id.toLowerCase())),
     )
-    .map((cs) =>
-      cs.layout === "entries"
-        ? { ...cs, entries: (cs.entries || []).filter((e) => !e?.hidden) }
-        : cs,
-    );
+    .map((cs) => cs.id);
 
   // Filter base projects to only visible ones selected in curationPlan or pinned
   const visibleProjects = (baseResume.projects || []).filter((p) => !p?.hidden);
@@ -628,30 +635,35 @@ ${lengthDirective}
 ${toneDirective}${customGuidanceLine}
 
 PRINCIPLES OF HIGH-IMPACT, TRUTHFUL RESUME WRITING:
-1. AUTHENTICITY & GROUNDING:
-   - Every claim, role identity, tenure, metric, scope/scale, credential, and tool MUST come directly from the candidate's Master Resume. Never invent metrics, tools, credentials, scope adjectives, or responsibilities.${skillGapGuardrail}
+1. SAME FACTS, THE JOB'S WORDS. The candidate sends this resume without reading it again, so one wrong claim does real harm.
+   - The Master Resume comes as numbered lines. Base every bullet and every summary sentence on 1 to 3 of them, and name their ids in "from". Write the text from those lines only.
+   - Free to change: wording, order, emphasis, length, the target role's term for the same thing, and joining lines that belong together.
+   - Never add or enlarge: a duty, tool, audience, customer, purpose, result, seniority, frequency or scope that the lines don't state. Never drop a word that limits a claim, such as "helped", "trial", "scheduled" or "for review". A number stays with exactly what it measured: "for frequent L1 tickets" or "for one team" must stay next to it.
+     Source: "Helped the ward manager introduce a new handover sheet, which cut handover time from 40 to 25 minutes."
+     Good: "Cut ward handover time from 40 to 25 minutes by helping introduce a new handover sheet."
+     Bad: "Led a handover redesign that improved patient safety." (led, redesign and patient safety are not in the source)
+     Source: "Wrote detailed bug reports for the developers."
+     Good: "Documented defects in detailed bug reports that developers work from."
+     Bad: "Produced operational reports for technical and business stakeholders." (another kind of report, another audience)
+   - A job's bullets may use only the lines under that job, and those of the projects done there. A project or entry uses only its own lines. Never tell the same achievement twice.
+   - Lines marked as private note are true, and may be used like the others.${skillGapGuardrail}
    - Write in crisp, implied first-person resume voice (no personal pronouns like I/my/he/she/they, no candidate names, and never mention any hiring organization name).
 
-2. TRUTHFUL BRIDGE EXECUTIVE SUMMARY (2-3 Sentences):
-   - Sentence 1 (Verified Identity & Primary Tenure): Open with the candidate's REAL primary identity and total tenure anchored to '${curationPlan.verified_primary_identity}' (from their real work history). NEVER adopt an unheld Target Title ('${jobDetails.job_title}') as the headline identity when role_fit_type is "adjacent_pivot".
-   - NEVER attach total career years (e.g. "5+ years of experience...") to a skill, system, or methodology that was only used in recent roles, rotations, or projects. Respect the Tenure & Stack Provenance Boundaries below.
-   - Sentence 2-3 (Truthful Bridge): Spotlight real accomplishments, initiatives, projects, and verified matching skills from the Master Resume that address the target role's pain points.
-   - Structure Pattern: "<Verified Primary Role(s)> with <actual primary tenure> in <primary domain>, combining <core domain strengths> with hands-on experience in <verified transferable skills/initiatives>. Proven track record <concrete verified outcomes from Master Resume>."
+2. EXECUTIVE SUMMARY (2-3 short sentences):
+   - Sentence 1: the candidate's REAL identity and total tenure, anchored to '${curationPlan.verified_primary_identity}'. NEVER adopt an unheld Target Title ('${jobDetails.job_title}') when role_fit_type is "adjacent_pivot".
+   - NEVER attach total career years (e.g. "5+ years of experience...") to a skill, system, or methodology that was only used in some roles or projects. Respect the Tenure & Stack Provenance Boundaries below.
+   - Sentences 2-3: the real accomplishments and skills that answer the target role's pain points. Concrete facts, no praise such as "proven track record".
 
-3. EXPERIENCE BULLETS (Honor per-role 'target_bullets' from experience_guidance, defaulting to 3-4 for primary roles and 1-2 for older condensed roles, separated by "\\n"):
-   - FRONT-LOAD RELEVANCE: Order the bullets within each role so the most relevant genuine achievement from the Master Resume is Bullet #1 (following 'experience_guidance').
-   - VERIFIED KEYWORDS ONLY: Use only verified matching terminology from 'verified_bridge_keywords' where it accurately reflects the candidate's real work.
-   - ACTION + CONTEXT + IMPACT: Start every bullet with a strong action verb (e.g., "Delivered...", "Led...", "Streamlined...", "Resolved..."). Keep exact metrics from the Master Resume without inflating scope.
-   - CONCISE & SCANNABLE: Keep each bullet to 1-2 lines maximum. Preserve all original 'job_title', 'company', 'location', 'start_date', and 'end_date' fields unchanged.
+3. EXPERIENCE BULLETS (Honor per-role 'target_bullets' from experience_guidance, defaulting to 3-4 for primary roles and 1-2 for older condensed roles):
+   - FRONT-LOAD RELEVANCE: the most relevant genuine achievement is Bullet #1 (following 'experience_guidance').
+   - KEYWORDS: use the 'verified_bridge_keywords' wherever they are an accurate name for what the source line says, and nowhere else.
+   - ACTION + CONTEXT + IMPACT: start with the strongest verb that is still true, and keep the exact metrics. Mention an impact only when the source has one.
+   - CONCISE & SCANNABLE: 1-2 lines each, without bullet symbols or dashes.
 
-4. PROJECTS / INITIATIVES (2-3 Bullets per Project if present, else []):
-   - If projects are provided, frame each selected entry around what was actually delivered, how the listed skills/tools were applied, and the practical problem solved. Keep 'name' and 'technologies' unchanged. Return [] if none are provided.
+4. PROJECTS / INITIATIVES (2-3 bullets per project if present, else []): what was delivered, how the tools were applied, and the practical problem solved. Keep 'name' unchanged.
 
-5. CUSTOM SECTIONS (if provided, else []):
-   - Keep each section's 'id', 'title', 'layout', and 'always_include' unchanged.
-   - For layout "entries": keep each entry's 'title', 'subtitle', 'location' and 'date' identical; tailor 'bullets' and 'description' truthfully to highlight verified relevance. Never invent new entries.
-   - For layout "tags": keep only verified items from the original 'items' array in priority order.
-   - For layout "text": refine 'content' truthfully using only facts in the Master Resume. Return [] if none are provided.`;
+5. CUSTOM SECTIONS (if provided, else []): keep 'id' and each entry's 'title' unchanged, and never invent entries.
+   - "entries": tailor the bullets. "tags": keep only original items, best first. "text": refine 'content'.`;
 
   const prompt = `Target Role Strategy Context (NO unverified JD prose):
 - Target Role Title (for relevance prioritization ONLY, do NOT impersonate if unheld): ${jobDetails.job_title}
@@ -673,62 +685,30 @@ ${JSON.stringify(curationPlan.experience_guidance, null, 2)}
 
 ---
 
-Candidate's Original Summary:
-${baseResume.summary || "N/A"}
+Candidate's Master Resume, line by line:
 
-Candidate's Original Experience (Keep job_title, company, location, dates identical; honor target_bullets per role in experience_guidance, rewriting description into newline-separated impactful bullet points without bullet symbols or dashes):
-${JSON.stringify(visibleExperiences, null, 2)}
-
-Selected Projects to Tailor (Keep name & technologies identical; rewrite description into 2-3 newline-separated impactful bullet points without bullet symbols or dashes):
-${JSON.stringify(withoutUrls(filteredProjects), null, 2)}
-
-Selected Custom Sections to Tailor (Keep id, title, layout, and entry metadata identical; tailor bullets/items/content truthfully):
-${JSON.stringify(customSectionsWithoutUrls(selectedCustomSections), null, 2)}
+${writerLines(baseResume, { projects: filteredProjects.map((p) => p.name), sections: sectionIds })}
 
 ---
 
-Return valid JSON matching this exact structure:
+Return valid JSON matching this exact structure, with every JOB in "experience" and "ref" being its id:
 {
-  "summary": string,
+  "summary": [{ "text": string, "from": string[] }],
   "skills": string[],
-  "experience": [
-    {
-      "job_title": string,
-      "company": string,
-      "location": string,
-      "start_date": string,
-      "end_date": string,
-      "bullets": string[],
-      "description": string
-    }
-  ],
-  "projects": [
-    {
-      "name": string,
-      "role": string,
-      "url": string,
-      "date": string,
-      "technologies": string[],
-      "bullets": string[],
-      "description": string
-    }
-  ],
+  "experience": [{ "ref": string, "job_title": string, "company": string, "bullets": [{ "text": string, "from": string[] }] }],
+  "projects": [{ "name": string, "bullets": [{ "text": string, "from": string[] }] }],
   "custom_sections": [
     {
       "id": string,
-      "title": string,
-      "layout": "entries" | "tags" | "text",
-      "always_include": boolean,
-      "entries": [
-        { "title": string, "subtitle": string, "location": string, "date": string, "url": string, "bullets": string[], "description": string }
-      ],
+      "entries": [{ "title": string, "bullets": [{ "text": string, "from": string[] }] }],
       "items": string[],
-      "content": string
+      "content": [{ "text": string, "from": string[] }]
     }
   ]
 }`;
 
   const raw = await callLLM({
+    modelOverride: options.model,
     prompt,
     systemPrompt,
     temperature: 0.3,
@@ -741,342 +721,46 @@ Return valid JSON matching this exact structure:
   return extractJsonFromText(raw);
 }
 
-/**
- * Stage 2.5c: Conditional Targeted Repair Pass
- * Triggered ONLY when auditTailoredResumeGrounding detects an unheld title claim,
- * tenure-stack fusion, or leaked missing skill. Fixes only the offending fields.
- */
-async function repairTailoredResumeContent(
-  baseResume: Resume,
-  tailoredResume: TailoredResumePayload,
-  curationPlan: CurationPlan,
-  audit: ReturnType<typeof auditTailoredResumeGrounding>,
-  jobDetails: { job_title: string; company: string },
-): Promise<any> {
-  const violatedFields = new Set(audit.violations.map((v) => v.field));
-  const needsSummary = violatedFields.has("summary");
-  const needsExperience = violatedFields.has("experience");
-  const needsProjects = violatedFields.has("projects");
-  const needsCustomSections = violatedFields.has("custom_sections");
-
-  if (!needsSummary && !needsExperience && !needsProjects && !needsCustomSections) {
-    return tailoredResume;
-  }
-
-  const verifiedMissing = getVerifiedMissingSkills(baseResume, curationPlan);
-  const systemPrompt = `You are a strict resume fact-checker and editor across all industries.
-Fix ONLY the specific truthfulness violations flagged below while preserving everything else verbatim.
-RULES:
-1. Open the summary with the candidate's real primary identity ('${curationPlan.verified_primary_identity}')—never claim an unheld target job title ('${jobDetails.job_title}').
-2. Never attach total career years (e.g. "5+ years") to skills, systems, or methodologies used only in recent roles, rotations, or projects. Separate primary tenure from hands-on/project work cleanly (use ", while applying..." or a second sentence).
-3. Remove any acknowledged missing skills: ${verifiedMissing.join(", ") || "None"}.
-4. Write in implied first-person resume voice without mentioning any hiring organization name.`;
-
-  const payloadToFix: Record<string, any> = {};
-  if (needsSummary) payloadToFix.summary = tailoredResume.summary;
-  if (needsExperience) payloadToFix.experience = tailoredResume.experience;
-  if (needsProjects) payloadToFix.projects = withoutUrls(tailoredResume.projects);
-  if (needsCustomSections) payloadToFix.custom_sections = customSectionsWithoutUrls(tailoredResume.custom_sections);
-
-  const prompt = `Detected Grounding Violations:
-${audit.violations.map((v) => `- [${v.code}] (${v.field}): ${v.detail}`).join("\n")}
-
-Verified Primary Identity Anchor: ${curationPlan.verified_primary_identity}
-Tenure & Stack Provenance Boundaries:
-${(curationPlan.tenure_vs_stack_boundary || []).map((b) => `- ${b}`).join("\n") || "Use Master Resume dates strictly."}
-Original Master Summary:
-${baseResume.summary || "N/A"}
-
-Content to Repair:
-${JSON.stringify(payloadToFix, null, 2)}
-
-Return strictly valid JSON containing ONLY the repaired key(s) (${Object.keys(payloadToFix).join(", ")}).`;
-
-  const raw = await callLLM({
-    prompt,
-    systemPrompt,
-    temperature: 0.2,
-    reasoningEffort: "low",
-    maxTokens: 4096,
-    timeoutMs: 60000,
-    jsonMode: true,
-  });
-
-  const repaired = extractJsonFromText(raw);
-  return {
-    ...tailoredResume,
-    ...(needsSummary && typeof repaired.summary === "string"
-      ? { summary: repaired.summary }
-      : {}),
-    ...(needsExperience && Array.isArray(repaired.experience)
-      ? { experience: repaired.experience }
-      : {}),
-    ...(needsProjects && Array.isArray(repaired.projects)
-      ? { projects: repaired.projects }
-      : {}),
-    ...(needsCustomSections && Array.isArray(repaired.custom_sections)
-      ? { custom_sections: repaired.custom_sections }
-      : {}),
-  };
+interface TargetJob {
+  job_title: string;
+  company: string;
+  level?: string;
+  description: string;
 }
 
-/**
- * Multi-Stage Orchestrator for Resume Customization.
- * Coordinates Stage 1 (Grounded Strategist), Stage 2 (Decoupled Copywriter),
- * Stage 2.5a (Structural Healing), Stage 2.5b (Grounding Audit), and conditional Repair/Fallback.
- * Callers immediately execute Stage 3 (scoring again with the sorter, see scoring/score-one.ts).
- * Maintains 100% backward-compatible signature.
- */
-export async function customizeResumeWithLLM(
+/** Plans and writes the resume, with the lines it is based on. It still has to go through `checkDraft`. */
+export async function draftResumeWithLLM(
   baseResume: Resume,
-  jobDetails: {
-    job_title: string;
-    company: string;
-    level?: string;
-    description: string;
-  },
+  jobDetails: TargetJob,
   preferences?: Partial<TailoringPreferences> | null,
-): Promise<
-  TailoredResumePayload & {
-    curation_plan: CurationPlan;
-    tailoring_preferences: TailoringPreferences;
-  }
-> {
+  options: TailorOptions = {},
+): Promise<TailoredDraft> {
   const effectivePrefs = resolveEffectiveTailoringPreferences(baseResume, preferences);
-  console.log(
-    `  [ResumeTailor] Stage 1/3: Formulating grounded Curation Plan (${effectivePrefs.target_length}, ${effectivePrefs.focus_tone})...`,
-  );
-  const curationPlan = await curateResumeStrategy(baseResume, jobDetails, effectivePrefs);
-  console.log(
-    `  [ResumeTailor] ✓ Curation Plan ready (${curationPlan.role_fit_type}): Identity="${curationPlan.verified_primary_identity}" | ` +
-      `Projects: ${curationPlan.selected_project_names.join(", ") || "None"} | ` +
-      `Skills: ${curationPlan.selected_skills.length} skills.`,
-  );
+  console.log(`  [ResumeTailor] Planning (${effectivePrefs.target_length}, ${effectivePrefs.focus_tone})...`);
+  const curationPlan = await curateResumeStrategy(baseResume, jobDetails, effectivePrefs, options);
 
-  // Rate-limiting safety pause between Stage 1 and Stage 2 (respects 15-30 RPM limits on free tiers)
+  // Rate-limiting safety pause between the calls (respects 15-30 RPM limits on free tiers)
   await new Promise((resolve) => setTimeout(resolve, 2000));
 
-  console.log(
-    `  [ResumeTailor] Stage 2/3: Crafting grounded ATS copy (The Copywriter)...`,
-  );
-  const rawTailoredContent = await writeTailoredResumeContent(
-    baseResume,
-    jobDetails,
-    curationPlan,
-    effectivePrefs,
-  );
-
-  console.log(
-    `  [ResumeTailor] Stage 2.5: Running deterministic validation & grounding audit...`,
-  );
-  let validatedResume = validateAndHealResume(
-    baseResume,
-    rawTailoredContent,
-    curationPlan,
-  );
-
-  const initialAudit = auditTailoredResumeGrounding(
-    baseResume,
-    validatedResume,
-    curationPlan,
-    jobDetails,
-  );
-
-  if (!initialAudit.passed) {
-    console.warn(
-      `  [ResumeTailor] ⚠ Grounding audit flagged ${initialAudit.violations.length} violation(s): ` +
-        initialAudit.violations.map((v) => `${v.code}(${v.field})`).join(", ") +
-        `. Triggering conditional repair pass...`,
-    );
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-
-    try {
-      const repairedRaw = await repairTailoredResumeContent(
-        baseResume,
-        validatedResume,
-        curationPlan,
-        initialAudit,
-        jobDetails,
-      );
-      validatedResume = validateAndHealResume(
-        baseResume,
-        repairedRaw,
-        curationPlan,
-      );
-    } catch (repairErr: any) {
-      console.warn(
-        `  [ResumeTailor] ⚠ Conditional repair call failed (${repairErr?.message || repairErr}); applying deterministic fallback.`,
-      );
-    }
-
-    const postRepairAudit = auditTailoredResumeGrounding(
-      baseResume,
-      validatedResume,
-      curationPlan,
-      jobDetails,
-    );
-    if (!postRepairAudit.passed) {
-      console.warn(
-        `  [ResumeTailor] ⚠ Post-repair audit still flagged ${postRepairAudit.violations.length} violation(s); applying deterministic safe fallback.`,
-      );
-      validatedResume = applyDeterministicSafeFallback(
-        baseResume,
-        validatedResume,
-        curationPlan,
-        postRepairAudit,
-        jobDetails,
-      );
-    } else {
-      console.log(`  [ResumeTailor] ✓ Conditional repair resolved all grounding violations.`);
-    }
-  }
-
-  console.log(
-    `  [ResumeTailor] ✓ Resume tailored and grounded successfully (Ready for ATS Rescoring).`,
-  );
-
+  console.log(`  [ResumeTailor] Writing (${curationPlan.role_fit_type}, as "${curationPlan.verified_primary_identity}")...`);
+  const raw = await writeTailoredResumeContent(baseResume, jobDetails, curationPlan, effectivePrefs, options);
+  const { content, cites } = readWritten(raw);
   return {
-    ...validatedResume,
+    resume: validateAndHealResume(baseResume, content, curationPlan),
     curation_plan: curationPlan,
     tailoring_preferences: effectivePrefs,
+    cites,
   };
 }
 
-export type InlineRewriteTarget = "summary" | "experience" | "project" | "custom_entry";
-export type InlineRewriteAction = "shorten" | "quantify" | "align_keywords" | "custom";
-
-export async function rewriteResumeItemWithLLM(params: {
-  targetType: InlineRewriteTarget;
-  action: InlineRewriteAction;
-  customPrompt?: string;
-  currentText?: string;
-  currentBullets?: string[];
-  baseResume: Resume;
-  jobDetails: {
-    job_title: string;
-    company: string;
-    description: string;
-  };
-  curationPlan?: CurationPlan | null;
-}): Promise<{ summary?: string; bullets?: string[]; description?: string }> {
-  const {
-    targetType,
-    action,
-    customPrompt,
-    currentText,
-    currentBullets,
-    baseResume,
-    jobDetails,
-    curationPlan,
-  } = params;
-
-  const actionRule =
-    action === "shorten"
-      ? "Condense for 1-page scannability: tighten each bullet to 1 crisp line (or reduce summary to 2 tight sentences) without dropping key factual metrics."
-      : action === "quantify"
-      ? "Strengthen action verbs and surface any concrete scope, throughput, latency, team size, or measurable outcomes present in the current text or Master Resume (NEVER invent numbers)."
-      : action === "align_keywords"
-      ? "Align phrasing with exact truthful keywords from the Target Job Description that are genuinely supported by the Master Resume."
-      : `Follow this user instruction strictly while remaining 100% truthful to the Master Resume: ${customPrompt?.trim() || "Polish for clarity and ATS impact."}`;
-
-  const missingList = curationPlan?.missing_skills_acknowledged || [];
-  const missingRule =
-    missingList.length > 0
-      ? `\nFORBIDDEN MISSING SKILLS (NEVER mention or imply): ${missingList.join(", ")}.`
-      : "";
-
-  const cleanJd = scrubCompanyName(jobDetails.description, jobDetails.company).slice(0, 3500);
-  const baseContext = formatResumeToText(baseResume).slice(0, 5000);
-
-  const systemPrompt = `You are a strictly truthful resume editor. Rewrite ONLY the requested ${targetType} segment.
-RULES:
-1. ${actionRule}
-2. Every tool, metric, role title, and claim MUST come from the current text or Master Resume.${missingRule}
-3. Write in implied first-person resume voice without naming the hiring company.
-4. Return valid JSON ONLY:
-${targetType === "summary" ? '{ "summary": string }' : '{ "bullets": string[] }'}`;
-
-  const prompt = `Target Job Title: ${jobDetails.job_title}
-Target JD Excerpt:
-${cleanJd}
-
-Master Resume Reference Facts:
-${baseContext}
-
-Current ${targetType} Content to Rewrite:
-${
-  targetType === "summary"
-    ? currentText || ""
-    : JSON.stringify(currentBullets || [], null, 2)
-}`;
-
-  const raw = await callLLM({
-    prompt,
-    systemPrompt,
-    temperature: 0.25,
-    reasoningEffort: "low",
-    maxTokens: 2048,
-    timeoutMs: 45000,
-    jsonMode: true,
-  });
-
-  const parsed = extractJsonFromText(raw);
-  if (targetType === "summary") {
-    const candidate = typeof parsed.summary === "string" ? parsed.summary.trim() : "";
-    if (!candidate) return { summary: currentText || "" };
-    if (curationPlan) {
-      const check = auditTailoredResumeGrounding(
-        baseResume,
-        {
-          name: baseResume.name || "",
-          email: baseResume.email || "",
-          phone: baseResume.phone || "",
-          location: baseResume.location || "",
-          summary: candidate,
-          skills: [],
-          education: [],
-          experience: [],
-          projects: [],
-          certifications: [],
-          languages: [],
-          links: [],
-        },
-        curationPlan,
-        { job_title: jobDetails.job_title },
-      );
-      if (!check.passed) {
-        throw new Error(
-          `Rewrite rejected by grounding guardrail: ${check.violations.map((v) => v.detail).join(" ")}`,
-        );
-      }
-    }
-    return { summary: candidate };
-  }
-
-  const nextBullets = Array.isArray(parsed.bullets)
-    ? parsed.bullets
-        .filter((b: unknown): b is string => typeof b === "string" && Boolean(b.trim()))
-        .map((b: string) => b.trim().replace(/^[\s•*–—◦▪‣⁃+\-]+/g, "").trim())
-        .filter(Boolean)
-    : currentBullets || [];
-
-  if (curationPlan && nextBullets.length > 0) {
-    const verifiedMissing = missingList.filter((m) =>
-      nextBullets.some((b: string) =>
-        new RegExp(`\\b${m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(b),
-      ),
-    );
-    if (verifiedMissing.length > 0) {
-      throw new Error(
-        `Rewrite rejected by grounding guardrail (referenced missing skill: ${verifiedMissing.join(", ")}).`,
-      );
-    }
-  }
-
-  return {
-    bullets: nextBullets,
-    description: nextBullets.join("\n"),
-  };
+/** Writes a resume for one job and checks every line of it. Saves nothing. */
+export async function customizeResumeWithLLM(
+  baseResume: Resume,
+  jobDetails: TargetJob,
+  preferences: Partial<TailoringPreferences> | null | undefined,
+  options: CheckOptions,
+): Promise<CheckedResume> {
+  return checkDraft(baseResume, await draftResumeWithLLM(baseResume, jobDetails, preferences, options), jobDetails, options);
 }
 
 // --- On-Demand Cover Letter Generation ---

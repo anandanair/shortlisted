@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isServerlessEnvironment } from "@/lib/system/local-scheduler";
-import { resumesLeftToday, tailorJob } from "./tailor-job";
-import type { ResumeStage } from "./stage";
+import { jobsWithDraft } from "./drafts";
+import { isBeingWritten, type ResumeStage } from "./stage";
+import { NotCheckedError, resumesLeftToday, tailorJob } from "./tailor-job";
 
 /** Time to undo "Interested" before the AI starts writing. */
 export const UNDO_MS = 10_000;
@@ -11,6 +12,14 @@ const shared = globalThis as unknown as { shortlistedTailoring?: { stages: Map<s
 
 /** Where the resume of a job stands that was just marked as interested, or null when nothing is going on. */
 export const resumeStage = (jobId: string): ResumeStage | null => shared.shortlistedTailoring?.stages.get(jobId) ?? null;
+
+/** The same for several jobs, also after a restart: a written resume that waits for its check is in the database. */
+export async function resumeStages(supabase: SupabaseClient, jobIds: string[]): Promise<Map<string, ResumeStage | null>> {
+  const stages = new Map(jobIds.map((id) => [id, resumeStage(id)]));
+  const drafts = await jobsWithDraft(supabase, jobIds.filter((id) => !isBeingWritten(stages.get(id) ?? null)));
+  for (const id of drafts) stages.set(id, "unchecked");
+  return stages;
+}
 
 /**
  * Tailors a resume for a job the user just marked as interested, one job at a time. What doesn't
@@ -25,7 +34,8 @@ export function tailorSoon(supabase: SupabaseClient, jobId: string): void {
   const timer = setTimeout(() => {
     line.last = line.last.then(async () => {
       try {
-        if ((await resumesLeftToday(supabase)).left <= 0) {
+        // A resume that is already written only needs its check, whatever the limit.
+        if ((await resumesLeftToday(supabase)).left <= 0 && (await jobsWithDraft(supabase, [jobId])).size === 0) {
           line.stages.set(jobId, "limit");
           return;
         }
@@ -33,7 +43,7 @@ export function tailorSoon(supabase: SupabaseClient, jobId: string): void {
         await tailorJob(supabase, jobId, { onlyIfWaiting: true });
         line.stages.delete(jobId);
       } catch (err) {
-        line.stages.set(jobId, "failed");
+        line.stages.set(jobId, err instanceof NotCheckedError ? "unchecked" : "failed");
         console.warn(`[Tailoring] ${jobId} waits for the next visit:`, (err as Error).message);
       }
     });

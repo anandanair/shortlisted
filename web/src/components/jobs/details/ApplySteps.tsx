@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Download, ExternalLink, FileText, Loader2, Mail, Send, Sparkles } from "lucide-react";
 import type { Job } from "@/types";
 import { getStatusMeta, isAppliedStatus } from "@/lib/applied-status";
+import CheckedMark from "@/components/jobs/tailored/CheckedMark";
 import { isBeingWritten, type ResumeStage } from "@/lib/tailoring/stage";
 
 interface ApplyStepsProps {
@@ -104,11 +105,13 @@ export default function ApplySteps({
           ? "Off for jobs you passed on"
           : writing
             ? "Takes about a minute. You can carry on."
-            : resumeStage === "failed"
-              ? "That didn't work. Try again."
-              : resumeStage === "limit"
-                ? "Today's limit is reached"
-                : "AI fits your resume to this job",
+            : resumeStage === "unchecked"
+              ? "Written, but not checked yet"
+              : resumeStage === "failed"
+                ? "That didn't work. Try again."
+                : resumeStage === "limit"
+                  ? "Today's limit is reached"
+                  : "AI fits your resume to this job",
       action: hasResume ? (
         // One split pill: "Open" to edit, plus a download icon. Compact, so the title never wraps.
         <span className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-full border border-border/70 bg-card text-xs font-semibold text-foreground-secondary shadow-xs">
@@ -139,7 +142,7 @@ export default function ApplySteps({
           disabled={writing || excluded}
           icon={writing ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
         >
-          {writing ? "Writing…" : "Tailor"}
+          {writing ? "Writing…" : resumeStage === "unchecked" ? "Check" : "Tailor"}
         </StepButton>
       ),
     },
@@ -225,6 +228,9 @@ export default function ApplySteps({
                 <span className="block truncate text-[11px] text-muted-foreground" role={step.id === "resume" ? "status" : undefined}>
                   {step.hint}
                 </span>
+                {step.id === "resume" && job.customized_resume_id && (
+                  <CheckedMark jobId={job.job_id} resumeId={job.customized_resume_id} className="mt-0.5 text-[11px]" />
+                )}
               </span>
               {step.action}
             </li>

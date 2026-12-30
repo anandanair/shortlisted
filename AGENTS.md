@@ -111,6 +111,8 @@ Always run commands from the project root:
 | `npm run scrape` | The same visit, under the name GitHub's workflow uses | `npm --prefix web run scrape` |
 | `npm run score` | Does nothing any more; kept for GitHub's workflow | `npm --prefix web run score` |
 | `npm run customize` | Tailors resumes for jobs marked as interested | `npm --prefix web run customize` |
+| `npm run check:tailored -- --saved` | Checks saved tailored resumes for numbers and tools that are not on the main resume (read-only) | `npm --prefix web run check:tailored` |
+| `npm run check:tailored -- --planted` | Tests both meaning checkers with subtle errors. Run it after changing the check's wording or cut-offs (a few AI calls) | `npm --prefix web run check:tailored` |
 | `npm run manage` | Checks job availability & expires inactive jobs | `npm --prefix web run manage` |
 | `npm run migrate` | Applies pending database schema migrations | `npm --prefix web run migrate` |
 | `npm run parse-resume` | Parses `resume.pdf` into structured JSON | `npm --prefix web run parse-resume` |

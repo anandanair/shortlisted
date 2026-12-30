@@ -3,28 +3,38 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { openTestDb } from "@/lib/queue/test-db";
 import type { Job } from "@/types";
-import { resumeStage, tailorSoon, UNDO_MS } from "./soon";
-import { listWaitingForResume, resumesLeftToday, tailorJob } from "./tailor-job";
+import { resumeStage, resumeStages, tailorSoon, UNDO_MS } from "./soon";
+import { listWaitingForResume, NotCheckedError, resumesLeftToday, tailorJob } from "./tailor-job";
 
 let db: PGlite;
 let supabase: SupabaseClient;
 const write = vi.hoisted(() => vi.fn<() => Promise<object>>());
+const meaning = vi.hoisted(() => vi.fn<(claims: unknown[]) => Promise<object[]>>());
 const score = vi.hoisted(() => vi.fn<() => Promise<number>>());
 vi.mock("@/utils/supabase/server", () => ({ createSupabaseServerClient: async () => supabase, createSupabaseStaticClient: () => supabase, isSupabaseConfigured: () => true }));
-vi.mock("@/lib/llm", async (original) => ({ ...(await original<object>()), customizeResumeWithLLM: write }));
+vi.mock("@/lib/llm", async (original) => ({ ...(await original<object>()), draftResumeWithLLM: write }));
+vi.mock("./fact-check/meaning", async (original) => ({ ...(await original<object>()), loadCheckers: () => [{ id: "google", check: meaning }] }));
 vi.mock("@/lib/scoring/score-one", async (original) => ({ ...(await original<object>()), loadScoringSettings: async () => ({}), scoreTailoredResume: score }));
 
+const plan = { strategy_summary: "", missing_skills_acknowledged: [] };
+const draft = () => ({
+  resume: { name: "Mira Holt", email: "m@example.com", summary: "Nurse who cares for people.", skills: [], experience: [], projects: [], education: [] },
+  curation_plan: plan,
+  tailoring_preferences: {},
+  cites: {},
+});
 const job = async (id = "1") => (await db.query<Job>("SELECT * FROM jobs WHERE job_id = $1", [id])).rows[0];
 const resumes = async () => (await db.query("SELECT 1 FROM customized_resumes")).rows.length;
 
 beforeAll(async () => {
   ({ db, supabase } = await openTestDb());
-  await db.query("INSERT INTO base_resume (resume_data) VALUES ($1)", [JSON.stringify({ name: "Mira Holt" })]);
+  await db.query("INSERT INTO base_resume (resume_data) VALUES ($1)", [JSON.stringify({ name: "Mira Holt", experience: [{ company: "Ward", job_title: "Nurse", bullets: ["Cared for people on the ward."] }] })]);
   await db.exec("UPDATE app_settings SET jobs_to_customize_per_run = 1");
 }, 60_000);
 beforeEach(async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  write.mockReset().mockResolvedValue({ name: "Mira Holt", email: "m@example.com" });
+  write.mockReset().mockResolvedValue(draft());
+  meaning.mockReset().mockImplementation(async (claims) => claims.map(() => ({ sure: 1, ok: true })));
   score.mockReset().mockResolvedValue(90);
   await db.exec(`DELETE FROM jobs; DELETE FROM customized_resumes;
     INSERT INTO jobs (job_id, job_title, company, description, resume_score, dream_score, total_score, is_interested, score_breakdown) VALUES
@@ -64,7 +74,7 @@ describe("tailoring a job", () => {
   it("saves nothing when the user changed their mind while it was written", async () => {
     write.mockImplementation(async () => {
       await db.exec("UPDATE jobs SET is_interested = NULL WHERE job_id = '1'");
-      return { name: "x", email: "x@example.com" };
+      return draft();
     });
     expect(await tailorJob(supabase, "1", { onlyIfWaiting: true })).toBeNull();
     expect(await resumes()).toBe(0);
@@ -74,6 +84,44 @@ describe("tailoring a job", () => {
     expect((await listWaitingForResume(supabase, 10)).map((j) => j.job_id)).toEqual(["1"]);
     await tailorJob(supabase, "1");
     expect(await listWaitingForResume(supabase, 10)).toEqual([]);
+  });
+});
+
+describe("when nothing can check the resume", () => {
+  const row = async () => (await db.query<{ id: string; summary: string }>("SELECT id, summary FROM customized_resumes")).rows;
+  beforeEach(() => void meaning.mockRejectedValue(new Error("busy")));
+
+  it("keeps the text without giving it to the job, and only checks it the next time", async () => {
+    await expect(tailorJob(supabase, "1")).rejects.toThrow(NotCheckedError);
+    await expect(tailorJob(supabase, "1")).rejects.toThrow(NotCheckedError);
+    expect((await job()).customized_resume_id).toBeNull();
+    expect(await row()).toHaveLength(1);
+    expect((await resumeStages(supabase, ["1", "2"])).get("1")).toBe("unchecked");
+    expect((await listWaitingForResume(supabase, 10)).map((j) => j.job_id)).toEqual(["1"]);
+
+    meaning.mockImplementation(async (claims) => claims.map(() => ({ sure: 1, ok: true })));
+    const done = await tailorJob(supabase, "1");
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(done!.resume.curation_plan).toMatchObject({ fact_check: { checked_by: "google" } });
+    expect(done!.resume.curation_plan).not.toHaveProperty("draft");
+    expect((await row()).map((r) => r.id)).toEqual([done!.resumeId]);
+    expect((await resumeStages(supabase, ["1"])).get("1")).toBeNull();
+  });
+
+  it("writes again when the main resume or the options changed", async () => {
+    await expect(tailorJob(supabase, "1")).rejects.toThrow(NotCheckedError);
+    await expect(tailorJob(supabase, "1", { preferences: { custom_guidance: "Short" } })).rejects.toThrow(NotCheckedError);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(await row()).toHaveLength(1);
+  });
+
+  it("keeps the current resume when a new one can't be checked", async () => {
+    meaning.mockImplementationOnce(async (claims) => claims.map(() => ({ sure: 1, ok: true })));
+    const { resumeId } = (await tailorJob(supabase, "1"))!;
+    write.mockResolvedValue({ ...draft(), resume: { ...draft().resume, summary: "Nurse with another text." } });
+    await expect(tailorJob(supabase, "1", { regenerate: true })).rejects.toThrow(NotCheckedError);
+    expect((await job()).customized_resume_id).toBe(resumeId);
+    expect((await row()).find((r) => r.id === resumeId)!.summary).toBe("Nurse who cares for people.");
   });
 });
 
@@ -94,7 +142,7 @@ describe("after marking a job as interested", () => {
     expect(resumeStage("1")).toBe("soon");
     write.mockImplementation(async () => {
       expect(resumeStage("1")).toBe("writing");
-      return { name: "Mira Holt", email: "m@example.com" };
+      return draft();
     });
     await later(1);
     expect(write).toHaveBeenCalledTimes(1);

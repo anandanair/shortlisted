@@ -8,10 +8,11 @@ const rootEnv = path.resolve(process.cwd(), "..", ".env");
 if (fs.existsSync(webEnv)) dotenv.config({ path: webEnv });
 if (fs.existsSync(rootEnv)) dotenv.config({ path: rootEnv });
 
+import { loadCheckers } from "../src/lib/tailoring/fact-check/meaning";
 import {
   validateAndHealResume,
   auditTailoredResumeGrounding,
-  applyDeterministicSafeFallback,
+  restoreOriginals,
   customizeResumeWithLLM,
   formatResumeToText,
 } from "../src/lib/llm";
@@ -357,7 +358,7 @@ function runDeterministicUnitTests() {
   assert.ok(bankCodes.has("missing_skill_leak"));
 
   // Verify deterministic fallback cleanly heals both summary & leaking bullet
-  const bankFallback = applyDeterministicSafeFallback(bankResume, healedBadBank, bankPlan, badBankAudit, bankJob);
+  const { resume: bankFallback } = restoreOriginals(bankResume, healedBadBank, bankPlan, badBankAudit, bankJob);
   const postFallbackAudit = auditTailoredResumeGrounding(bankResume, bankFallback, bankPlan, bankJob);
   assert.equal(postFallbackAudit.passed, true, `Banking fallback failed: ${JSON.stringify(postFallbackAudit.violations)}`);
   assert.ok(!bankFallback.experience[0].bullets!.some((b) => /\bSAS\b/i.test(b)));
@@ -574,7 +575,7 @@ function runDeterministicUnitTests() {
     "Audit must detect missing skill leak inside custom_sections",
   );
 
-  const safeCustom = applyDeterministicSafeFallback(
+  const { resume: safeCustom } = restoreOriginals(
     customBase,
     healedCustom,
     customPlan,
@@ -611,10 +612,10 @@ function runDeterministicUnitTests() {
   ]);
   assert.equal(dynamicLinks.length, 2);
   assert.equal(dynamicLinks[0].label, "Google Scholar");
-  const textWithDynamicLinks = formatResumeToText({
-    ...itResume,
-    links: dynamicLinks,
-  });
+  const textWithDynamicLinks = formatResumeToText(
+    { ...itResume, links: dynamicLinks },
+    { includeContact: true },
+  );
   assert.equal(
     textWithDynamicLinks.includes("Google Scholar: scholar.google.com/citations?user=abc"),
     true,
@@ -822,7 +823,7 @@ async function runLiveTest() {
     level: "Mid-Senior",
     description:
       "We are seeking a Full Stack Developer - Cloud with 5+ years of experience building scalable cloud-native platforms, real-time dashboards, and responsive UIs in React, Next.js, Node.js, PostgreSQL, Firebase, and Kubernetes.",
-  });
+  }, null, { checkers: loadCheckers({}) });
 
   console.log("\nGenerated Tailored Summary:\n" + result.summary);
   console.log("\nMatched Skills:", result.skills.join(", "));

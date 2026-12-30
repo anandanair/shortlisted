@@ -309,6 +309,8 @@ export interface Project {
   context_notes?: string | null;      // Internal AI-only notes (omitted from PDF)
   hidden?: boolean;                   // Omit from rendered PDF & AI text without deleting
   pinned?: boolean;                   // Priority item on Master Resume guaranteed in tailored variants
+  /** The job it was done at, so that job's bullets may use its facts. Missing: worked out (projectJob). Null: no job. */
+  done_at?: Pick<Experience, "company" | "job_title"> | null;
 }
 
 export interface Certification {
@@ -428,18 +430,48 @@ export interface CurationPlan {
   selected_skills: string[];
   missing_skills_acknowledged: string[];
   experience_guidance: RoleGuidance[];
+  /** Set once every line was checked against the main resume. Written by code, not by the AI. */
+  fact_check?: FactCheckResult;
+}
+
+export interface FactCheckResult {
+  checked_at: string;
+  /** Which AI compared the meaning. Null when every line is word for word on the main resume. */
+  checked_by: "google" | "main" | null;
+  kept: KeptLine[];
+}
+
+/** A line the AI wrote that couldn't be backed up. */
+export interface KeptLine {
+  /** The job, project or section it is in. */
+  where: string;
+  /** What the AI wrote. */
+  text: string;
+  /** The user's own line that is there now. Null when the line was left out. */
+  original: string | null;
+  /** Plain words, shown to the user. */
+  reason: string;
 }
 
 export type TailoringViolationCode =
   | "unheld_target_title_claim"
   | "missing_skill_leak"
-  | "tenure_stack_fusion";
+  | "tenure_stack_fusion"
+  | "unsupported_number"
+  | "unsupported_name"
+  | "unsupported_meaning";
 
 export interface TailoringViolation {
   code: TailoringViolationCode;
   field: "summary" | "skills" | "experience" | "projects" | "custom_sections";
   detail: string;
   matched_term?: string;
+  /** The exact piece, e.g. "experience.0.bullets.2" (see tailoring/fact-check/items.ts). */
+  item_id?: string;
+  /** The job or project the fact does belong to. */
+  found_in?: string;
+  /** The one sentence it is about, in a piece with more of them. */
+  text?: string;
 }
 
 export interface TailoringAuditResult {

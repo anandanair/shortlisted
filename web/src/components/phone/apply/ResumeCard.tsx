@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Eye, FileCheck2, FileText, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import type { Job } from "@/types";
+import CheckedMark from "@/components/jobs/tailored/CheckedMark";
 import PdfSheet from "@/components/phone/PdfSheet";
 import { useRealtimeJobs } from "@/components/providers/RealtimeJobsProvider";
 import { fetchApplyStatus, LostConnectionError, tailorResume, withTailoredResume } from "@/lib/apply/actions";
@@ -129,6 +130,7 @@ export default function ResumeCard({
         <div className="min-w-0 flex-1 self-center" aria-live="polite">
           <h2 className="text-base font-semibold text-foreground">{title}</h2>
           {note && <p className="mt-0.5 text-sm text-muted-foreground text-pretty">{note}</p>}
+          {resumeId && <CheckedMark jobId={job.job_id} resumeId={resumeId} className="h-11 -my-2 text-sm" />}
         </div>
       </div>
 
