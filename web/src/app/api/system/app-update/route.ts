@@ -69,7 +69,7 @@ async function readSavedRepoSettings(): Promise<{
 export async function GET(request: NextRequest) {
   try {
     const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
-    const { version: currentVersion, buildVersion } = getLocalAppVersion();
+    const { version: currentVersion, buildVersion, testBuild } = getLocalAppVersion();
     const saved = await readSavedRepoSettings();
     const env = detectInstallEnvironment(saved.owner, saved.repo);
 
@@ -95,6 +95,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       currentVersion,
       buildVersion,
+      testBuild,
       installMode: env.installMode,
       hasGit: env.hasGit,
       gitDirty: env.gitDirty,

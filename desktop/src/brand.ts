@@ -10,8 +10,10 @@ export const LEGACY_APP_NAME = "JobTrack";
  * Kept from before the rename on purpose: electron-builder derives the NSIS upgrade GUID from
  * the appId, and Windows ties notifications to this AppUserModelID. Changing it would install
  * a second copy instead of upgrading. Must match `appId` in electron-builder.yml.
+ * scripts/build-desktop-main.mjs fills in the variable, and only for the trial app of
+ * scripts/test-build.mjs: with the same ID it would take over the real app's start at login.
  */
-export const APP_USER_MODEL_ID = "com.jobtrack.app";
+export const APP_USER_MODEL_ID = process.env.SHORTLISTED_DESKTOP_APP_ID || "com.jobtrack.app";
 
 export const UPSTREAM_RELEASES_URL = "https://github.com/anandanair/shortlisted/releases/latest";
 

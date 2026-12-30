@@ -32,6 +32,7 @@ async function main() {
     target: "node22",
     format: "cjs",
     external: ["electron", "electron-updater"],
+    define: { "process.env.SHORTLISTED_DESKTOP_APP_ID": JSON.stringify(process.env.SHORTLISTED_DESKTOP_APP_ID ?? "") },
     tsconfig: path.join(desktopDir, "tsconfig.json"),
     logLevel: "info",
   });

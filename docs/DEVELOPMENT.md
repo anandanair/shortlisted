@@ -77,6 +77,23 @@ npm run dev:pull-data    # the installed app must be open
 
 Pull again whenever you want fresh data, usually when you start a new branch. Migrations from your branch run on the copy only.
 
+## Trying a change in your installed app (Windows)
+
+Some changes only show in the real app: the installer, the tray, start at login, notifications, the hourly search. To try them, or to use a fix before its release:
+
+```bash
+npm run test-build         # build this checkout and install it over your Shortlisted app
+npm run test-build:undo    # put the latest official release back
+```
+
+- It asks before it installs, waits for a running search, closes the app and copies your database to `db-backups` in the app's data folder (the last 3 are kept). It never kills the app: if the app doesn't close, it stops and nothing has changed.
+- **Settings → App updates** shows "test build" and the commit. The version number stays the same, so the next release is offered as a normal update.
+- Undo keeps your data. `npm run test-build:undo -- --restore-data` also puts back the backup from before the last test build; anything you did in the app since then is lost.
+- Merge a branch with database changes first, or try it in the checkout. Your app applies each database change once, so if you edit it later, your database keeps the old form. The command warns you about this.
+- An app without the close request (v4.1.1 and older) has to be quit from its tray icon while the command waits.
+
+To work on the command itself, add `--trial`: it uses "Shortlisted Trial", a separate app with its own data, and never touches your own. Undo then needs `--installer <file>`. Uninstall it from Windows Settings afterwards and delete `%APPDATA%\shortlisted-trial`.
+
 ## Commands
 
 Run from the repository root:
@@ -95,6 +112,8 @@ npm test                 # Vitest
 npm run build:workers    # bundle workers into web/dist-workers/*.cjs
 npm run build:desktop-resources
 npm --prefix desktop run dist:win   # Windows installer (dist:mac on macOS)
+npm run test-build                  # install this checkout over your Windows app (see above)
+npm run test-build:undo             # back to the latest official release
 
 # Pipeline
 npm run visit            # one visit to the job sites (-- --now ignores the pace)

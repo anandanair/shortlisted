@@ -35,6 +35,8 @@ declare global {
 export interface AppUpdateStatusResponse {
   currentVersion: string;
   buildVersion?: string | null;
+  /** Set when this is a build made with `npm run test-build`. */
+  testBuild?: { commit: string; branch: string; changes: number; builtAt: string } | null;
   installMode: "git" | "archive" | "vercel" | "electron";
   hasGit: boolean;
   gitDirty: boolean;

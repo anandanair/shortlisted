@@ -81,6 +81,7 @@ export default function AppUpdatesCard({ repoInfo }: { repoInfo: GitRepoInfo }) 
             <h3 className="text-sm font-semibold text-foreground">App updates</h3>
             <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground-secondary">
               v{appUpdateInfo?.currentVersion || "2.1.0"}
+              {appUpdateInfo?.testBuild ? ` · test build ${appUpdateInfo.testBuild.commit}` : ""}
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
