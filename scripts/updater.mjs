@@ -33,8 +33,6 @@ import { fileURLToPath, pathToFileURL } from "url";
 const APP_NAME = "Shortlisted";
 const META_DIR_NAME = ".shortlisted";
 const LEGACY_META_DIR_NAME = ".jobtrack";
-const PORTABLE_MARKER = ".shortlisted-portable";
-const LEGACY_PORTABLE_MARKER = ".jobtrack-portable";
 const BUILD_VERSION_MARKER = ".shortlisted-build-version";
 const LEGACY_BUILD_VERSION_MARKER = ".jobtrack-build-version";
 
@@ -90,7 +88,6 @@ function parseArgs(argv) {
     channel: null,
     port: "3000",
     buildOnly: false,
-    portable: false,
     stash: false,
     restart: false,
     cleanupSelf: false,
@@ -107,7 +104,6 @@ function parseArgs(argv) {
     else if (arg === "--port" && argv[i + 1]) opts.port = argv[++i];
     else if (arg === "--update-id" && argv[i + 1]) opts.updateId = argv[++i];
     else if (arg === "--build-only") opts.buildOnly = true;
-    else if (arg === "--portable") opts.portable = true;
     else if (arg === "--stash") opts.stash = true;
     else if (arg === "--restart") opts.restart = true;
     else if (arg === "--cleanup-self") opts.cleanupSelf = true;
@@ -554,44 +550,7 @@ async function waitForHealthyVersion(port, version, timeoutMs) {
 // Code updates
 // ---------------------------------------------------------------------------
 
-/**
- * Release files for this platform, in order of preference: the Shortlisted name, then the
- * JobTrack name releases published before the rename (and still publish for v3.3 updaters).
- */
-export function expectedPortableAssetNames(platform = process.platform, arch = process.arch) {
-  let suffix = null;
-  if (platform === "win32" && arch === "x64") suffix = "win-x64";
-  else if (platform === "darwin" && (arch === "arm64" || arch === "x64")) suffix = `mac-${arch}`;
-  if (!suffix) return [];
-  return [`Shortlisted-portable-${suffix}.zip`, `JobTrack-portable-${suffix}.zip`];
-}
-
-async function resolveUpdateTarget(opts, log, isPortable = false) {
-  if (isPortable) {
-    const assetNames = expectedPortableAssetNames();
-    if (!assetNames.length) {
-      throw new Error(`No portable release package is available for ${process.platform}-${process.arch}.`);
-    }
-    const releaseUrl = opts.tag
-      ? `https://api.github.com/repos/${UPSTREAM_OWNER}/${UPSTREAM_REPO}/releases/tags/${encodeURIComponent(opts.tag)}`
-      : `https://api.github.com/repos/${UPSTREAM_OWNER}/${UPSTREAM_REPO}/releases/latest`;
-    const release = await fetchJson(releaseUrl);
-    const assets = Array.isArray(release?.assets) ? release.assets : [];
-    const match = assetNames
-      .map((name) => assets.find((a) => String(a?.name || "").toLowerCase() === name.toLowerCase()))
-      .find((a) => a?.browser_download_url);
-    if (!match?.browser_download_url) {
-      throw new Error(`Release ${release?.tag_name || opts.tag || "latest"} does not include ${assetNames[0]} yet.`);
-    }
-    return {
-      mode: "portable",
-      ref: release.tag_name,
-      tag: release.tag_name,
-      portableAssetName: match.name,
-      portableAssetUrl: match.browser_download_url,
-    };
-  }
-
+async function resolveUpdateTarget(opts, log) {
   if (opts.channel === "main") {
     return { mode: "branch", ref: "main", tag: null };
   }
@@ -759,142 +718,6 @@ async function downloadArchive(target, log) {
     throw new Error("The downloaded update was empty.");
   }
   return { workDir, root: path.join(extractDir, topDirs[0].name) };
-}
-
-async function downloadPortableAsset(target, log) {
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "shortlisted-portable-"));
-  const archiveFile = path.join(workDir, target.portableAssetName || "portable.zip");
-  const extractDir = path.join(workDir, "extracted");
-  fs.mkdirSync(extractDir, { recursive: true });
-
-  try {
-    log.info(`Downloading ${target.portableAssetName}...`);
-    await downloadFile(target.portableAssetUrl, archiveFile);
-  } catch (err) {
-    fs.rmSync(workDir, { recursive: true, force: true });
-    throw new Error(`Couldn't download the update (${err.message}). Check your internet connection.`);
-  }
-
-  log.info("Extracting portable package...");
-  const isWin = process.platform === "win32";
-  const extracted = isWin
-    ? runCommand(
-        "powershell",
-        [
-          "-NoProfile",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-Command",
-          `Expand-Archive -Path '${archiveFile.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`,
-        ],
-        workDir
-      )
-    : process.platform === "darwin"
-    ? runCommand("ditto", ["-xk", archiveFile, extractDir], workDir)
-    : runCommand("unzip", ["-q", archiveFile, "-d", extractDir], workDir);
-
-  if (extracted.status !== 0) {
-    fs.rmSync(workDir, { recursive: true, force: true });
-    throw new Error("The downloaded portable package couldn't be unpacked.");
-  }
-
-  // Handle either flat layout (app/ at root) or single nested top-level folder
-  let root = extractDir;
-  if (!fs.existsSync(path.join(extractDir, "app", "web", "server.js"))) {
-    const dirs = fs.readdirSync(extractDir, { withFileTypes: true }).filter((d) => d.isDirectory());
-    if (dirs.length === 1 && fs.existsSync(path.join(extractDir, dirs[0].name, "app", "web", "server.js"))) {
-      root = path.join(extractDir, dirs[0].name);
-    } else {
-      fs.rmSync(workDir, { recursive: true, force: true });
-      throw new Error("The portable package layout was invalid (missing app/web/server.js).");
-    }
-  }
-  return { workDir, root };
-}
-
-/**
- * renameSync that waits out Windows file locks. Right after the server exits, its
- * node.exe, the launcher and antivirus scanners can hold the folder for a moment,
- * and renaming a folder with an open file fails with EPERM/EBUSY/EACCES.
- */
-function renameWithRetry(from, to, timeoutMs = 20000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      fs.renameSync(from, to);
-      return;
-    } catch (err) {
-      const retryable = ["EPERM", "EBUSY", "EACCES"].includes(err?.code);
-      if (!retryable || Date.now() > deadline) throw err;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
-    }
-  }
-}
-
-export function createPortableSnapshot(portableRoot, dataDir, log) {
-  const rollbackDir = path.join(dataDir, META_DIR_NAME, "rollback-portable");
-  fs.rmSync(rollbackDir, { recursive: true, force: true });
-  fs.mkdirSync(rollbackDir, { recursive: true });
-  const managed = [
-    "app",
-    "runtime",
-    "scripts",
-    "assets",
-    PORTABLE_MARKER,
-    LEGACY_PORTABLE_MARKER,
-    "Shortlisted.bat",
-    "Shortlisted.command",
-    "JobTrack.bat",
-    "JobTrack.command",
-  ];
-  const movedItems = [];
-
-  return {
-    apply(extractedRoot) {
-      for (const name of managed) {
-        const dest = path.join(portableRoot, name);
-        if (fs.existsSync(dest)) {
-          const backup = path.join(rollbackDir, name);
-          renameWithRetry(dest, backup);
-          movedItems.push({ name, hadExisting: true });
-        } else if (fs.existsSync(path.join(extractedRoot, name))) {
-          movedItems.push({ name, hadExisting: false });
-        }
-      }
-
-      for (const name of managed) {
-        const src = path.join(extractedRoot, name);
-        if (!fs.existsSync(src)) continue;
-        const dest = path.join(portableRoot, name);
-        fs.cpSync(src, dest, { recursive: true, force: true });
-        const isLauncher = name.endsWith(".command");
-        if (process.platform !== "win32" && (isLauncher || name === "runtime")) {
-          if (isLauncher && fs.existsSync(dest)) fs.chmodSync(dest, 0o755);
-          const nodeBin = path.join(portableRoot, "runtime", "node");
-          if (fs.existsSync(nodeBin)) fs.chmodSync(nodeBin, 0o755);
-        }
-      }
-    },
-    restore() {
-      let ok = true;
-      for (const item of movedItems) {
-        const dest = path.join(portableRoot, item.name);
-        try {
-          fs.rmSync(dest, { recursive: true, force: true });
-          if (item.hadExisting) {
-            renameWithRetry(path.join(rollbackDir, item.name), dest);
-          }
-        } catch (err) {
-          log.error(`Couldn't restore ${item.name}: ${err.message}`);
-          ok = false;
-        }
-      }
-      return ok;
-    },
-    discard() {
-      fs.rmSync(rollbackDir, { recursive: true, force: true });
-    },
-  };
 }
 
 function readVersionFrom(dir) {
@@ -1129,33 +952,6 @@ function restartServer(repoRoot, port, log, dataDir = repoRoot) {
   fs.mkdirSync(logDir, { recursive: true });
   const outFd = fs.openSync(path.join(logDir, "server.log"), "a");
 
-  const portableServer = path.join(repoRoot, "app", "web", "server.js");
-  const portableNode = path.join(
-    repoRoot,
-    "runtime",
-    process.platform === "win32" ? "node.exe" : "node"
-  );
-  if (fs.existsSync(portableServer) && fs.existsSync(portableNode)) {
-    log.info(`Starting portable Shortlisted server on port ${port}...`);
-    const child = spawn(portableNode, [portableServer], {
-      cwd: path.join(repoRoot, "app", "web"),
-      env: {
-        ...process.env,
-        NODE_ENV: "production",
-        PORT: String(port),
-        HOSTNAME: "127.0.0.1",
-        SHORTLISTED_PACKAGED: "portable",
-        SHORTLISTED_RUNTIME_DIR: path.join(repoRoot, "app"),
-        SHORTLISTED_DATA_DIR: dataDir,
-      },
-      detached: true,
-      stdio: ["ignore", outFd, outFd],
-      windowsHide: true,
-    });
-    child.unref();
-    return child.pid;
-  }
-
   const webDir = path.join(repoRoot, "web");
   const hasBuild = fs.existsSync(path.join(webDir, ".next", "BUILD_ID"));
   const scriptName = hasBuild ? "start" : "dev";
@@ -1207,10 +1003,6 @@ async function runBuildOnly(opts) {
 }
 
 async function runUpdate(opts) {
-  const isPortable =
-    opts.portable ||
-    fs.existsSync(path.join(opts.repoRoot, PORTABLE_MARKER)) ||
-    fs.existsSync(path.join(opts.repoRoot, LEGACY_PORTABLE_MARKER));
   const dataDir = opts.dataDir || opts.repoRoot;
   const log = createLogger(dataDir, true);
   commandOutputFd = log.fd;
@@ -1257,17 +1049,15 @@ async function runUpdate(opts) {
         `Not enough free disk space: ${Math.round(free / 1024 / 1024)} MB free, about 1 GB needed.`
       );
     }
-    const target = await resolveUpdateTarget(opts, log, isPortable);
+    const target = await resolveUpdateTarget(opts, log);
     if (!status.data.to && target.tag) status.data.to = target.tag.replace(/^v/i, "");
     const hasGit =
-      !isPortable &&
       fs.existsSync(path.join(opts.repoRoot, ".git")) &&
       runCommandCapture("git", ["--version"], opts.repoRoot).status === 0;
     let stashNeeded = false;
     let archive = null;
     try {
-      if (isPortable) archive = await downloadPortableAsset(target, log);
-      else if (hasGit) stashNeeded = gitFetch(opts.repoRoot, opts.stash, log);
+      if (hasGit) stashNeeded = gitFetch(opts.repoRoot, opts.stash, log);
       else archive = await downloadArchive(target, log);
     } catch (err) {
       throw new StepError("download", err.message);
@@ -1280,60 +1070,42 @@ async function runUpdate(opts) {
 
     // 2. Install (apply code + packages)
     begin("install");
-    if (isPortable) {
-      snapshot = createPortableSnapshot(opts.repoRoot, dataDir, log);
-      try {
-        log.info("Installing updated portable runtime...");
-        snapshot.apply(archive.root);
-      } catch (err) {
-        throw new StepError("install", err.message);
-      } finally {
-        fs.rmSync(archive.workDir, { recursive: true, force: true });
+    snapshot = createSnapshot(opts.repoRoot, hasGit, log);
+    try {
+      if (hasGit) {
+        snapshot.markCodeChanged();
+        gitApply(opts.repoRoot, target, stashNeeded, log);
+      } else {
+        log.info("Applying update while preserving .env.local, resumes, and user data...");
+        try {
+          overlayExtractedFiles(archive.root, opts.repoRoot, "", (rel, existed) => snapshot.beforeWrite(rel, existed));
+        } finally {
+          fs.rmSync(archive.workDir, { recursive: true, force: true });
+        }
+        if (process.platform !== "win32") {
+          for (const shName of ["start.sh", "install.sh", "update.sh"]) {
+            const shPath = path.join(opts.repoRoot, shName);
+            if (fs.existsSync(shPath)) fs.chmodSync(shPath, 0o755);
+          }
+        }
       }
       status.data.to = readInstalledVersion(opts.repoRoot);
       status.save();
-      done("install");
-
-      // 3. Build (skipped for prebuilt portable packages)
-      skip("build", "Prebuilt release");
-    } else {
-      snapshot = createSnapshot(opts.repoRoot, hasGit, log);
-      try {
-        if (hasGit) {
-          snapshot.markCodeChanged();
-          gitApply(opts.repoRoot, target, stashNeeded, log);
-        } else {
-          log.info("Applying update while preserving .env.local, resumes, and user data...");
-          try {
-            overlayExtractedFiles(archive.root, opts.repoRoot, "", (rel, existed) => snapshot.beforeWrite(rel, existed));
-          } finally {
-            fs.rmSync(archive.workDir, { recursive: true, force: true });
-          }
-          if (process.platform !== "win32") {
-            for (const shName of ["start.sh", "install.sh", "update.sh"]) {
-              const shPath = path.join(opts.repoRoot, shName);
-              if (fs.existsSync(shPath)) fs.chmodSync(shPath, 0o755);
-            }
-          }
-        }
-        status.data.to = readInstalledVersion(opts.repoRoot);
-        status.save();
-        ensureDependencies(opts.repoRoot, log);
-      } catch (err) {
-        throw new StepError("install", err.message);
-      }
-      done("install");
-
-      // 3. Build
-      begin("build", "About a minute");
-      try {
-        snapshot.setBuildAside();
-        runBuild(opts.repoRoot, log);
-      } catch (err) {
-        throw new StepError("build", err.message);
-      }
-      done("build");
+      ensureDependencies(opts.repoRoot, log);
+    } catch (err) {
+      throw new StepError("install", err.message);
     }
+    done("install");
+
+    // 3. Build
+    begin("build", "About a minute");
+    try {
+      snapshot.setBuildAside();
+      runBuild(opts.repoRoot, log);
+    } catch (err) {
+      throw new StepError("build", err.message);
+    }
+    done("build");
 
     // 4. Restart + 5. Database (in-app only)
     if (interactive) {

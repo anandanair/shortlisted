@@ -40,7 +40,7 @@ export function postText(post: JobPost): string {
 export const OTHER_WORK = "other";
 
 /** Limits code can check by itself aren't asked. */
-const askedLimits = (plan: SearchPlan) => planLimits(plan).filter((l) => l.kind !== "salary");
+const askedLimits = (plan: SearchPlan) => planLimits(plan).filter((l) => l.kind !== "salary" && l.kind !== "setup");
 
 /** The key of the question about a like or a limit. */
 export const likeKey = (index: number) => `like_${index + 1}`;

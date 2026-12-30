@@ -93,7 +93,7 @@ export function writeFileAtomic(filePath: string, content: string): void {
 
 /** Resolves the web/.env.local and repo-root .env paths (or App Data env paths when packaged). */
 export function getEnvFilePaths(cwd: string = currentDir()): { webEnvPath: string; rootEnvPath: string } {
-  if (appEnv("DATA_DIR")?.trim() || isPackagedRuntime(cwd)) {
+  if (appEnv("DATA_DIR")?.trim() || isPackagedRuntime()) {
     const dataDir = getDataDir(cwd);
     return {
       webEnvPath: path.resolve(dataDir, ".env.local"),

@@ -1,4 +1,4 @@
-import { NO_VISA_NEEDED, type SearchPlan } from "@/lib/plan/types";
+import { NO_VISA_NEEDED, WORK_MODES, type SearchPlan, type WorkMode } from "@/lib/plan/types";
 import type { JobLimitCheck } from "@/types";
 import { isBelowSalaryFloor } from "@/lib/scoring";
 
@@ -9,14 +9,39 @@ export interface PlanLimit {
   label: string;
   /** What the AI checks the posting for. */
   rule: string;
-  kind: "dealbreaker" | "salary" | "language" | "authorization";
+  kind: "dealbreaker" | "setup" | "salary" | "language" | "authorization";
 }
 
 const money = (floor: NonNullable<SearchPlan["salaryFloor"]>) =>
   `${floor.currency} ${floor.amount.toLocaleString("en-US")} a ${floor.period}`;
 
+/** The work setups the plan asks for. */
+export const wantedSetups = (plan: SearchPlan): Set<WorkMode> => new Set(plan.locations.flatMap((l) => l.workModes));
+
+const SETUP = /\b(on[\s-]?site|in[\s-](the[\s-])?office|remote(ly)?|hybrid|wfh|(work(ing)?\s+)?(from|at)\s+home)\b/gi;
+const FILLER = new Set(
+  "a all always an and any are arrangement be being completely entirely full fully is job jobs less little mainly mostly much never no not only option options or permanently policy position positions purely role roles setup strictly the time with without work working 100".split(" ")
+);
+
+/** A deal-breaker about nothing but the work setup, such as "Mostly on-site, little remote work". */
+export function isOnlySetup(dealbreaker: string): boolean {
+  const rest = dealbreaker.replace(SETUP, " ");
+  if (rest === dealbreaker) return false;
+  return (rest.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).every((word) => FILLER.has(word));
+}
+
+const SETUP_NAMES: Record<WorkMode, string> = { remote: "remote", hybrid: "hybrid", onsite: "on site" };
+
+function dealbreakerLimit(plan: SearchPlan, text: string): Omit<PlanLimit, "id"> {
+  const wanted = WORK_MODES.filter((mode) => wantedSetups(plan).has(mode));
+  if (!isOnlySetup(text) || wanted.length === 0 || wanted.length === WORK_MODES.length) return { kind: "dealbreaker", label: text, rule: text };
+  // The user's words can be read as a wish or as a limit, so the plan's work setup decides.
+  const names = wanted.map((mode) => SETUP_NAMES[mode]).join(" or ");
+  return { kind: "setup", label: text, rule: `They want ${names} work. Broken only when the posting says the work is done another way. A job that offers ${names} work never breaks this.` };
+}
+
 export function planLimits(plan: SearchPlan): PlanLimit[] {
-  const limits: Omit<PlanLimit, "id">[] = plan.dealbreakers.map((d) => ({ kind: "dealbreaker", label: d, rule: d }));
+  const limits = plan.dealbreakers.map((d) => dealbreakerLimit(plan, d));
   if (plan.salaryFloor) {
     limits.push({
       kind: "salary",

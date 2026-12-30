@@ -9,7 +9,6 @@ import {
   compareSemver,
   detectInstallEnvironment,
   fetchLatestRelease,
-  findPortableAsset,
   getLocalAppVersion,
   releaseHasUpdateFiles,
   UPSTREAM_OWNER,
@@ -70,7 +69,7 @@ async function readSavedRepoSettings(): Promise<{
 export async function GET(request: NextRequest) {
   try {
     const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
-    const { version: currentVersion, buildVersion } = getLocalAppVersion();
+    const { version: currentVersion, buildVersion, testBuild } = getLocalAppVersion();
     const saved = await readSavedRepoSettings();
     const env = detectInstallEnvironment(saved.owner, saved.repo);
 
@@ -96,6 +95,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       currentVersion,
       buildVersion,
+      testBuild,
       installMode: env.installMode,
       hasGit: env.hasGit,
       gitDirty: env.gitDirty,
@@ -110,10 +110,6 @@ export async function GET(request: NextRequest) {
       updatePending: newerRelease && !updateFilesReady,
       lastUpdate: env.installMode === "vercel" ? null : readLastUpdate(getDataDir()),
       forkStatus,
-      portableAssetAvailable:
-        env.installMode === "portable"
-          ? Boolean(findPortableAsset(latestRelease?.assets))
-          : undefined,
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -187,17 +183,12 @@ export async function POST(request: Request) {
     );
     fs.copyFileSync(sourceUpdater, tempUpdater);
 
-    const isPortable = env.installMode === "portable";
-    const portableRoot =
-      isPortable && path.basename(env.repoRoot).toLowerCase() === "app"
-        ? path.resolve(env.repoRoot, "..")
-        : env.repoRoot;
     const dataDir = getDataDir();
 
     const args = [
       tempUpdater,
       "--repo-root",
-      portableRoot,
+      env.repoRoot,
       "--data-dir",
       dataDir,
       "--wait-pid",
@@ -206,10 +197,6 @@ export async function POST(request: Request) {
       String(process.env.PORT || "3000"),
       "--restart",
     ];
-
-    if (isPortable) {
-      args.push("--portable");
-    }
 
     if (isMain) {
       args.push("--channel", "main");
@@ -225,21 +212,7 @@ export async function POST(request: Request) {
     const updateId = crypto.randomUUID();
     args.push("--update-id", updateId);
 
-    // Portable on Windows runs node.exe from <portable>/runtime, which the updater
-    // replaces. Windows will not rename a folder whose program is still running,
-    // so the updater runs from a temporary copy of node.exe instead.
-    let updaterNode = process.execPath;
-    if (isPortable && process.platform === "win32") {
-      try {
-        const tempNode = path.join(os.tmpdir(), `shortlisted-node-${Date.now()}.exe`);
-        fs.copyFileSync(process.execPath, tempNode);
-        updaterNode = tempNode;
-      } catch (copyErr) {
-        console.warn("Could not copy node.exe for the updater:", copyErr);
-      }
-    }
-
-    const child = spawn(/*turbopackIgnore: true*/ updaterNode, args, {
+    const child = spawn(/*turbopackIgnore: true*/ process.execPath, args, {
       cwd: os.tmpdir(),
       detached: true,
       stdio: "ignore",

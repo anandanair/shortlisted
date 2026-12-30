@@ -1,0 +1,36 @@
+name: Retry Stuck Release
+
+# GitHub sometimes has no free Mac machine: it drops the job after 15 minutes and the release
+# stays a draft. This reruns only those jobs. A build that really failed is left alone.
+#
+# One job makes all the tries itself, starting from the first attempt: reruns started with
+# GITHUB_TOKEN can't be relied on to start this workflow again.
+
+on:
+  workflow_run:
+    workflows: ["Release PR", "Publish Release"]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    if: >-
+      github.repository == 'anandanair/shortlisted' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rerun jobs that got no machine
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash scripts/retry-stuck-release.sh "$RUN_ID"

@@ -135,6 +135,13 @@ export async function listCompanyJobs(companySlug: string): Promise<{ site: Comp
   return empty ? { site: empty, jobs: [] } : null;
 }
 
+/** Only what the company filled in. The text isn't searched for words: "remote access" is no remote job. */
+function statedSetup(location: string, field?: string | null): SingleAtsJobDetails["workplace_type"] {
+  const said = (field ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (said === "remote" || said === "hybrid" || said === "onsite") return said;
+  return /\bremote\b/i.test(location) ? "remote" : /\bhybrid\b/i.test(location) ? "hybrid" : null;
+}
+
 /** The functions below call `onGone` when the job isn't on the page any more. */
 export interface SingleAtsJobDetails {
   job_id: string;
@@ -182,14 +189,6 @@ export async function fetchAshbyJobDetails(
     const markdown = convertHtmlToMarkdown(rawHtml) || `${title} at ${slug}`;
     const loc = item.location?.trim() || (item.isRemote ? "Remote" : "Not specified");
 
-    const descLower = (title + " " + loc + " " + markdown.slice(0, 1000)).toLowerCase();
-    let workplaceType: "remote" | "hybrid" | "onsite" = "onsite";
-    if (item.isRemote === true || descLower.includes("remote")) {
-      workplaceType = "remote";
-    } else if (descLower.includes("hybrid")) {
-      workplaceType = "hybrid";
-    }
-
     const companyFormatted = slug.charAt(0).toUpperCase() + slug.slice(1);
 
     return {
@@ -198,7 +197,7 @@ export async function fetchAshbyJobDetails(
       company: companyFormatted,
       location: loc,
       description: markdown,
-      workplace_type: workplaceType,
+      workplace_type: statedSetup(loc, item.isRemote ? "remote" : null),
       application_url: item.jobUrl || `https://jobs.ashbyhq.com/${slug}/${item.id}`,
       provider: "ashby",
     };
@@ -235,14 +234,6 @@ export async function fetchGreenhouseJobDetails(
     const markdown = convertHtmlToMarkdown(greenhouseHtml(item.content)) || `${title} at ${slug}`;
     const loc = item.location?.name?.trim() || "Not specified";
 
-    const descLower = (title + " " + loc + " " + markdown.slice(0, 1000)).toLowerCase();
-    let workplaceType: "remote" | "hybrid" | "onsite" = "onsite";
-    if (descLower.includes("remote")) {
-      workplaceType = "remote";
-    } else if (descLower.includes("hybrid")) {
-      workplaceType = "hybrid";
-    }
-
     const companyFormatted = slug.charAt(0).toUpperCase() + slug.slice(1);
 
     return {
@@ -251,7 +242,7 @@ export async function fetchGreenhouseJobDetails(
       company: companyFormatted,
       location: loc,
       description: markdown,
-      workplace_type: workplaceType,
+      workplace_type: statedSetup(loc),
       application_url: item.absolute_url || `https://boards.greenhouse.io/${slug}/jobs/${item.id}`,
       provider: "greenhouse",
     };
@@ -299,14 +290,6 @@ export async function fetchLeverJobDetails(
     const markdown = convertHtmlToMarkdown(fullHtml) || `${title} at ${slug}`;
     const loc = item.categories?.location?.trim() || "Not specified";
 
-    const descLower = (title + " " + loc + " " + markdown.slice(0, 1000)).toLowerCase();
-    let workplaceType: "remote" | "hybrid" | "onsite" = "onsite";
-    if (item.workplaceType === "remote" || descLower.includes("remote")) {
-      workplaceType = "remote";
-    } else if (item.workplaceType === "hybrid" || descLower.includes("hybrid")) {
-      workplaceType = "hybrid";
-    }
-
     const companyFormatted = slug.charAt(0).toUpperCase() + slug.slice(1);
 
     return {
@@ -315,7 +298,7 @@ export async function fetchLeverJobDetails(
       company: companyFormatted,
       location: loc,
       description: markdown,
-      workplace_type: workplaceType,
+      workplace_type: statedSetup(loc, item.workplaceType),
       application_url: item.hostedUrl || item.applyUrl || `https://jobs.lever.co/${slug}/${item.id}`,
       provider: "lever",
     };

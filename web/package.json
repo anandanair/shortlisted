@@ -18,6 +18,7 @@
     "check-schedule": "tsx scripts/check-schedule.ts",
     "get-scrape-matrix": "tsx scripts/get-scrape-matrix.ts",
     "migrate": "tsx scripts/migrate.ts",
+    "dev:pull-data": "tsx scripts/pull-data.ts",
     "pipeline": "tsx scripts/run-scheduled-pipeline.ts",
     "visit": "tsx scripts/visit.ts",
     "test:tailor": "tsx scripts/test-resume-tailor.ts",

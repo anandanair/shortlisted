@@ -280,17 +280,6 @@ export async function fetchLinkedInJobDetails(
       return null;
     }
 
-    // Extract Workplace Type & Salary
-    let workplaceType: "remote" | "hybrid" | "onsite" | null = null;
-    const combinedText = `${jobTitle || ""} ${location || ""} ${markdown.slice(0, 1500)}`.toLowerCase();
-    if (combinedText.includes("remote")) {
-      workplaceType = "remote";
-    } else if (combinedText.includes("hybrid")) {
-      workplaceType = "hybrid";
-    } else if (location) {
-      workplaceType = "onsite";
-    }
-
     let salaryMin: number | null = null;
     let salaryMax: number | null = null;
     let salaryCurrency: string | null = null;
@@ -327,7 +316,7 @@ export async function fetchLinkedInJobDetails(
       salary_max: salaryMax,
       salary_currency: salaryCurrency,
       salary_period: salaryPeriod,
-      workplace_type: workplaceType,
+      workplace_type: null, // LinkedIn's guest page doesn't say; the sorter reads it from the text
       application_url: `https://www.linkedin.com/jobs/view/${jobId}`,
     };
   } catch (err) {

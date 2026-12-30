@@ -102,6 +102,8 @@ Always run commands from the project root:
 | Command | Action | Implementation |
 | :--- | :--- | :--- |
 | `npm run dev` | Starts Next.js development server on `http://localhost:3000` | `npm --prefix web run dev` |
+| `npm run dev:pull-data` | Replaces this checkout's database with a copy of the installed app's (one way) and switches off its background runs | `npm --prefix web run dev:pull-data` |
+| `npm run test-build` | Windows: installs this checkout over the installed app after a backup (`npm run test-build:undo` puts the latest release back). Only the maintainer runs it on the real app; add `--trial` to test the script | `scripts/test-build.mjs` |
 | `npm run build` | Builds the Next.js production bundle | `npm --prefix web run build` |
 | `npm run start` | Starts Next.js production server | `npm --prefix web run start` |
 | `npm run install:web` | Installs dependencies for the `web/` application | `npm --prefix web install` |
@@ -126,6 +128,7 @@ Always run commands from the project root:
   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
   - `SUPABASE_SERVICE_ROLE_KEY`
   - `SHORTLISTED_DB_MODE` (`local` | `supabase`; written by setup. Missing = Supabase when credentials exist)
+  - `SHORTLISTED_BACKGROUND_RUNS` (`off` in a development copy: no hourly run and no search after a server start)
   *(Note: AI settings and API keys live only in the `app_settings` table; job preferences live in the approved search plan, `search_plans`)*
 
 For in-depth details on database schemas, types, and component architectures, see [`memory/context.md`](memory/context.md).
@@ -134,6 +137,7 @@ For in-depth details on database schemas, types, and component architectures, se
 
 ## 5. Commits & Releases
 
+- Releases go out once a week; urgent fixes any day. The path of a change, the release-day checklist and what counts as urgent are in [`docs/RELEASING.md`](docs/RELEASING.md). Never merge the release PR for the maintainer.
 - Commit messages **must** follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:` …; `feat!:` or a `BREAKING CHANGE:` footer for breaking changes). They decide the next version and the release notes.
 - Every push to `main` updates a `chore(release): vX.Y.Z` PR (`.github/workflows/release-please.yml`): `feat` → minor, `fix` → patch. Only `feat`, `fix`, `perf` and `revert` appear in `CHANGELOG.md`.
 - Merging the release PR tags `vX.Y.Z` and creates the GitHub Release as a **draft**; `release-assets.yml` builds every package and publishes it only when all files are uploaded (a failed build leaves it a draft: fix and re-run *Build Release Packages* for the tag). Only then does every user's in-app updater offer it. Never bump `package.json` or edit released `CHANGELOG.md` sections by hand.

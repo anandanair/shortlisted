@@ -1,10 +1,10 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { APP_NAME, APP_SLUG, LEGACY_APP_NAME, LEGACY_PORTABLE_MARKER, LEGACY_SLUG, PORTABLE_MARKER } from "./brand";
+import { APP_NAME, APP_SLUG, LEGACY_APP_NAME, LEGACY_SLUG } from "./brand";
 import { appEnv } from "./env-compat";
 
-export type PackagedMode = "portable" | "electron";
+export type PackagedMode = "electron";
 
 /**
  * The server's working directory, opaque to Next.js build-time file tracing.
@@ -19,17 +19,8 @@ export function currentDir(): string {
   return path.resolve(/*turbopackIgnore: true*/ process.cwd());
 }
 
-/** True when dir holds a portable package marker (current or pre-rename name). */
-export function hasPortableMarker(dir: string): boolean {
-  return (
-    fs.existsSync(/*turbopackIgnore: true*/ path.join(dir, PORTABLE_MARKER)) ||
-    fs.existsSync(/*turbopackIgnore: true*/ path.join(dir, LEGACY_PORTABLE_MARKER))
-  );
-}
-
 function hasRuntimeMarkers(dir: string): boolean {
   return (
-    hasPortableMarker(dir) ||
     fs.existsSync(/*turbopackIgnore: true*/ path.join(dir, "supabase_setup", "init.sql")) ||
     (fs.existsSync(/*turbopackIgnore: true*/ path.join(dir, "web", "package.json")) &&
       (fs.existsSync(/*turbopackIgnore: true*/ path.join(dir, "package.json")) ||
@@ -57,23 +48,13 @@ export function getRuntimeRoot(cwd: string = currentDir()): string {
   return path.resolve(cwd);
 }
 
-/**
- * Detects whether the app is running as a packaged Portable or Electron build.
- */
-export function getPackagedMode(cwd: string = currentDir()): PackagedMode | null {
-  const raw = (appEnv("PACKAGED") || "").trim().toLowerCase();
-  if (raw === "electron") return "electron";
-  if (raw === "portable" || raw === "1" || raw === "true") return "portable";
-
-  const runtimeRoot = getRuntimeRoot(cwd);
-  if (hasPortableMarker(runtimeRoot)) {
-    return "portable";
-  }
-  return null;
+/** "electron" when the desktop app started this process, null for Git and ZIP installs. */
+export function getPackagedMode(): PackagedMode | null {
+  return (appEnv("PACKAGED") || "").trim().toLowerCase() === "electron" ? "electron" : null;
 }
 
-export function isPackagedRuntime(cwd: string = currentDir()): boolean {
-  return getPackagedMode(cwd) !== null;
+export function isPackagedRuntime(): boolean {
+  return getPackagedMode() !== null;
 }
 
 function appDataDirFor(name: string, slug: string): string {
@@ -100,7 +81,7 @@ export function getDefaultAppDataDir(): string {
 
 /**
  * The App Data directory packaged installs used before the rename to Shortlisted (v3.4).
- * The desktop app and the portable launcher move it to getDefaultAppDataDir() on first launch.
+ * The desktop app moves it to getDefaultAppDataDir() on first launch.
  */
 export function getLegacyAppDataDir(): string {
   return appDataDirFor(LEGACY_APP_NAME, LEGACY_SLUG);
@@ -114,7 +95,7 @@ export function getDataDir(cwd: string = currentDir()): string {
   const explicit = appEnv("DATA_DIR")?.trim();
   if (explicit) return path.resolve(explicit);
 
-  if (isPackagedRuntime(cwd)) {
+  if (isPackagedRuntime()) {
     return getDefaultAppDataDir();
   }
   return getRuntimeRoot(cwd);

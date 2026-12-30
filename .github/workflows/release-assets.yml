@@ -18,64 +18,6 @@ permissions:
   contents: write
 
 jobs:
-  build_portable:
-    if: github.repository == 'anandanair/shortlisted'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: win32
-            arch: x64
-            artifact_name: Shortlisted-portable-win-x64.zip
-            legacy_name: JobTrack-portable-win-x64.zip
-          - os: macos-15
-            platform: darwin
-            arch: arm64
-            artifact_name: Shortlisted-portable-mac-arm64.zip
-            legacy_name: JobTrack-portable-mac-arm64.zip
-          - os: macos-15-intel
-            platform: darwin
-            arch: x64
-            artifact_name: Shortlisted-portable-mac-x64.zip
-            legacy_name: JobTrack-portable-mac-x64.zip
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - name: Checkout release tag
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: "web/package-lock.json"
-
-      - name: Install web dependencies
-        working-directory: web
-        run: npm ci
-
-      - name: Build portable package (${{ matrix.artifact_name }})
-        run: node scripts/build-portable.mjs --platform ${{ matrix.platform }} --arch ${{ matrix.arch }} --zip
-
-      - name: Upload portable package to GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ inputs.tag }}
-          ASSET_PATH: dist/${{ matrix.artifact_name }}
-          LEGACY_PATH: dist/${{ matrix.legacy_name }}
-        # Windows runners default to PowerShell, where "$TAG_NAME" is an (empty) PS variable.
-        shell: bash
-        # The same zip is also uploaded under its JobTrack name: updaters from before the rename
-        # to Shortlisted (v3.3 and older) only look for that name.
-        # TODO(rename cleanup, after 2027-06-21): stop uploading the legacy copy.
-        run: |
-          cp "$ASSET_PATH" "$LEGACY_PATH"
-          gh release upload "$TAG_NAME" "$ASSET_PATH" "$LEGACY_PATH" --clobber
-
   build_desktop:
     if: github.repository == 'anandanair/shortlisted'
     strategy:
@@ -219,7 +161,7 @@ jobs:
     # offered an update, or a download link, before its files exist. Publish only once every
     # job above succeeded and every file is on the release. If anything failed, the release
     # stays a draft: fix it and re-run this workflow for the tag.
-    needs: [build_portable, build_desktop, merge_mac_updater]
+    needs: [build_desktop, merge_mac_updater]
     if: github.repository == 'anandanair/shortlisted'
     runs-on: ubuntu-latest
     steps:
@@ -230,8 +172,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${TAG_NAME#v}"
-          # Names from desktop/electron-builder.yml, the build_desktop dmg rename and the
-          # build_portable matrix above.
+          # Names from desktop/electron-builder.yml and the build_desktop dmg rename above.
           expected=(
             "Shortlisted-Setup-${VERSION}.exe"
             "latest.yml"
@@ -240,9 +181,6 @@ jobs:
             "Shortlisted-${VERSION}-arm64.zip"
             "Shortlisted-${VERSION}-x64.zip"
             "latest-mac.yml"
-            "Shortlisted-portable-win-x64.zip"
-            "Shortlisted-portable-mac-arm64.zip"
-            "Shortlisted-portable-mac-x64.zip"
           )
           release_json="$(gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,apiUrl,assets)"
           uploaded="$(jq -r '.assets[].name' <<<"$release_json")"

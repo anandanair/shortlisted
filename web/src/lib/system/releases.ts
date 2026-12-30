@@ -6,7 +6,6 @@ import { stripDownloadGuide } from "@/lib/whats-new/downloads";
 import {
   APP_NAME,
   BUILD_VERSION_MARKER,
-  LEGACY_APP_NAME,
   LEGACY_BUILD_VERSION_MARKER,
   UPSTREAM_OWNER,
   UPSTREAM_REPO,
@@ -42,7 +41,7 @@ export interface ReleaseInfo {
 
 export interface InstallEnvironment {
   repoRoot: string;
-  installMode: "vercel" | "git" | "archive" | "portable" | "electron";
+  installMode: "vercel" | "git" | "archive" | "electron";
   hasGit: boolean;
   gitDirty: boolean;
   originOwner: string | null;
@@ -78,36 +77,6 @@ export function resolveRepoRoot(): string {
 }
 
 /**
- * The portable release files for a platform, in order of preference: the Shortlisted name,
- * then the JobTrack name used before the rename (v3.4). Releases publish both for a while so
- * v3.3 updaters, which only know the old name, can still update.
- * TODO(rename cleanup, after 2027-06-21): drop the legacy name.
- */
-export function getPortableAssetNames(
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch
-): string[] {
-  let suffix: string | null = null;
-  if (platform === "win32" && arch === "x64") suffix = "win-x64";
-  else if (platform === "darwin" && (arch === "arm64" || arch === "x64")) suffix = `mac-${arch}`;
-  if (!suffix) return [];
-  return [`${APP_NAME}-portable-${suffix}.zip`, `${LEGACY_APP_NAME}-portable-${suffix}.zip`];
-}
-
-export function findPortableAsset(
-  assets: ReleaseAsset[] | undefined,
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch
-): ReleaseAsset | null {
-  if (!Array.isArray(assets) || assets.length === 0) return null;
-  for (const expected of getPortableAssetNames(platform, arch)) {
-    const match = assets.find((a) => a.name.toLowerCase() === expected.toLowerCase());
-    if (match) return match;
-  }
-  return null;
-}
-
-/**
  * The release files the desktop updater (electron-updater) needs on this computer: its
  * metadata file and the package it points to. Names come from desktop/electron-builder.yml.
  * Empty where there is no desktop build.
@@ -138,12 +107,29 @@ export function releaseHasUpdateFiles(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch
 ): boolean {
-  if (installMode === "portable") return Boolean(findPortableAsset(release.assets, platform, arch));
   if (installMode !== "electron") return true;
   const expected = getDesktopUpdateAssetNames(release.version, platform, arch);
   if (expected.length === 0) return true;
   const names = new Set((release.assets ?? []).map((a) => a.name.toLowerCase()));
   return expected.every((name) => names.has(name.toLowerCase()));
+}
+
+/** What a build made with `npm run test-build` was made from. Releases don't have this. */
+export interface TestBuild {
+  commit: string;
+  branch: string;
+  /** Files that weren't committed. */
+  changes: number;
+  builtAt: string;
+}
+
+export function readTestBuild(root: string): TestBuild | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ path.join(root, "test-build.json"), "utf-8"));
+    return typeof parsed?.commit === "string" ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -152,6 +138,7 @@ export function releaseHasUpdateFiles(
 export function getLocalAppVersion(): {
   version: string;
   buildVersion: string | null;
+  testBuild: TestBuild | null;
 } {
   const root = resolveRepoRoot();
   const packagePaths = [
@@ -186,7 +173,7 @@ export function getLocalAppVersion(): {
     break;
   }
 
-  return { version, buildVersion };
+  return { version, buildVersion, testBuild: readTestBuild(root) };
 }
 
 /**
@@ -272,8 +259,6 @@ export function detectInstallEnvironment(
     ? "vercel"
     : packagedMode === "electron"
     ? "electron"
-    : packagedMode === "portable"
-    ? "portable"
     : hasGit
     ? "git"
     : "archive";

@@ -42,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("scheduleMissedRunCatchUp", () => {
@@ -53,8 +54,7 @@ describe("scheduleMissedRunCatchUp", () => {
     expect(mocks.trigger).not.toHaveBeenCalled();
   });
 
-  it.each([null, "portable"])("waits, then looks for jobs once (mode %s)", async (mode) => {
-    mocks.packagedMode.mockReturnValue(mode);
+  it("waits, then looks for jobs once", async () => {
     scheduleMissedRunCatchUp();
     await vi.advanceTimersByTimeAsync(CATCH_UP_DELAY_MS - 1);
     expect(mocks.loadSettings).not.toHaveBeenCalled();
@@ -72,6 +72,14 @@ describe("scheduleMissedRunCatchUp", () => {
     scheduleMissedRunCatchUp();
     await vi.advanceTimersByTimeAsync(CATCH_UP_DELAY_MS);
     expect(mocks.loadSettings).toHaveBeenCalled();
+    expect(mocks.trigger).not.toHaveBeenCalled();
+  });
+
+  it("doesn't run in a copy with background runs switched off", async () => {
+    vi.stubEnv("SHORTLISTED_BACKGROUND_RUNS", "off");
+    scheduleMissedRunCatchUp();
+    await vi.advanceTimersByTimeAsync(CATCH_UP_DELAY_MS * 10);
+    expect(mocks.loadSettings).not.toHaveBeenCalled();
     expect(mocks.trigger).not.toHaveBeenCalled();
   });
 

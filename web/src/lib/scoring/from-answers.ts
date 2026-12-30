@@ -1,9 +1,9 @@
-import { enabledDirections, type SearchPlan } from "@/lib/plan/types";
+import { enabledDirections, WORK_MODES, type SearchPlan, type WorkMode } from "@/lib/plan/types";
 import { FINE_FOR_NOW_PENALTY, clampScore, isBelowSalaryFloor, likeShare, RESUME_SUBSCORE_MAX, SORTER_WANT_MAX } from "@/lib/scoring";
 import { likeKey, limitKey, OTHER_WORK } from "@/lib/sorter/questions";
 import type { Sorter, SorterAnswers } from "@/lib/sorter/types";
 import type { JobLikeCheck, JobLimitCheck, ScoreBreakdown } from "@/types";
-import { planLimits, type PlanLimit } from "./limits";
+import { planLimits, wantedSetups, type PlanLimit } from "./limits";
 import { numberedDirections } from "./prompt";
 
 /**
@@ -20,10 +20,15 @@ export const CUT_OFFS: Record<Sorter["id"], { good: number; maybe: number }> = {
 
 export type Verdict = "good" | "maybe" | "no";
 
+/** Starts the reason of a job that may break a limit. The limit follows. */
+export const MAY_BREAK = "May break: ";
+
 export interface JobScore {
   verdict: Verdict;
   /** Why it is only a maybe, or left out. Null for a good match. */
   reason: string | null;
+  /** How the post says the work is done. Null when it doesn't say. */
+  setup: WorkMode | null;
   resume_score: number;
   dream_score: number;
   total_score: number;
@@ -76,9 +81,14 @@ function points<K extends string>(share: Record<K, number>, maxima: Record<K, nu
   };
 }
 
-function setupShare(plan: SearchPlan, said: string): number {
-  const wanted = new Set<string>(plan.locations.flatMap((l) => l.workModes));
-  if (wanted.size === 0 || said === "unstated") return SETUP_UNSTATED;
+const setupFrom = (answers: SorterAnswers): WorkMode | null => {
+  const said = choice(answers, "setup");
+  return WORK_MODES.find((mode) => mode === said) ?? null;
+};
+
+function setupShare(plan: SearchPlan, said: WorkMode | null): number {
+  const wanted = wantedSetups(plan);
+  if (wanted.size === 0 || said === null) return SETUP_UNSTATED;
   if (wanted.has(said)) return 1;
   return said === "hybrid" ? SETUP_HALFWAY : 0;
 }
@@ -106,10 +116,17 @@ function paysTooLittle(plan: SearchPlan, pay: PostedPay): boolean {
   );
 }
 
+/** Asked as a rule, the sorter took "Mostly on-site" for a wish. What the post says is clear, so code compares it. */
+function setupStatus(plan: SearchPlan, said: WorkMode | null): JobLimitCheck["status"] | null {
+  if (said === null || wantedSetups(plan).has(said)) return null;
+  return said === "hybrid" ? "unclear" : "broken";
+}
+
 /** Limits the job breaks or may break. The sorter can't quote the post, so there is no line yet. */
 function limitsFrom(plan: SearchPlan, answers: SorterAnswers, pay: PostedPay): { limit: PlanLimit; status: JobLimitCheck["status"] }[] {
   const statusOf = (limit: PlanLimit): JobLimitCheck["status"] | null => {
     if (limit.kind === "salary") return paysTooLittle(plan, pay) ? "broken" : null;
+    if (limit.kind === "setup") return setupStatus(plan, setupFrom(answers));
     const said = choice(answers, limitKey(limit.id));
     return said === "breaks" ? "broken" : said === "unclear" ? "unclear" : null;
   };
@@ -150,7 +167,7 @@ export function scoreFromAnswers(
     {
       want_direction_score: hasKinds && !direction ? Math.min(work, OTHER_WORK_MAX) : work,
       want_level_score: scale(answers, "level_wanted"),
-      want_setup_score: setupShare(plan, choice(answers, "setup")),
+      want_setup_score: setupShare(plan, setupFrom(answers)),
       want_likes_score: likeShare(likes),
     },
     SORTER_WANT_MAX
@@ -168,12 +185,13 @@ export function scoreFromAnswers(
       : broken
         ? broken.kind === "salary"
           ? "Pays less than you want"
-          : `May break: ${broken.label}`
+          : `${MAY_BREAK}${broken.label}`
         : weakestPart(answers, !hasKinds || direction !== null);
 
   return {
     verdict,
     reason,
+    setup: setupFrom(answers),
     resume_score: resume.score,
     dream_score: wantScore,
     total_score: total,

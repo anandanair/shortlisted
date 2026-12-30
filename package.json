@@ -1,14 +1,16 @@
 {
   "name": "shortlisted-monorepo",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "private": true,
   "scripts": {
     "dev": "npm --prefix web run dev",
+    "dev:pull-data": "npm --prefix web run dev:pull-data --",
     "build": "npm --prefix web run build",
     "build:workers": "node scripts/build-workers.mjs",
-    "build:portable": "node scripts/build-portable.mjs",
     "build:desktop-resources": "node scripts/build-desktop-resources.mjs",
     "build:desktop-main": "node scripts/build-desktop-main.mjs",
+    "test-build": "node scripts/test-build.mjs",
+    "test-build:undo": "node scripts/test-build.mjs --undo",
     "start": "npm --prefix web run start",
     "install:web": "npm --prefix web install",
     "scrape": "npm --prefix web run scrape --",
