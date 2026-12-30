@@ -8,7 +8,7 @@ import { getDataDir } from "./paths";
  * state. It was `.jobtrack/` before the rename to Shortlisted (v3.4) and is `.shortlisted/` now.
  *
  * Only an app start moves the old folder over: the server (instrumentation.ts calls
- * migrateMetaDirAtStartup), the desktop app and the portable launcher. Right after the move the
+ * migrateMetaDirAtStartup) and the desktop app. Right after the move the
  * server re-registers the hourly task, whose script and log live in this folder. Every other
  * process (workers, the db-host, the scheduled pipeline) only resolves it with getMetaDir():
  * a background run that moved the folder holding its own task script would stop the schedule.
@@ -16,7 +16,7 @@ import { getDataDir } from "./paths";
  * - never happens while a database host from the old folder is still running (its files are open),
  * - never overwrites anything already in the new folder,
  * - and if it fails (Windows file locks), the old folder stays in use until the next app start.
- * Mirrored in desktop/src/migrate.ts and scripts/portable-launcher.mjs.
+ * Mirrored in desktop/src/migrate.ts.
  * TODO(rename cleanup, after 2027-06-21): drop the legacy folder handling.
  */
 

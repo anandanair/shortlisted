@@ -88,8 +88,6 @@ export default function AppUpdatesCard({ repoInfo }: { repoInfo: GitRepoInfo }) 
               ? "Hosted on Vercel"
               : appUpdateInfo?.installMode === "electron"
               ? "Desktop app"
-              : appUpdateInfo?.installMode === "portable"
-              ? "Portable app"
               : appUpdateInfo?.installMode === "git"
               ? "Installed locally via Git"
               : "Installed locally"}

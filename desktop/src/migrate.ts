@@ -4,8 +4,7 @@ import { LEGACY_META_DIR_NAME, META_DIR_NAME } from "./brand";
 
 /**
  * First-launch moves for installs from before the rename to Shortlisted (v3.4).
- * Mirrors web/src/lib/meta-dir.ts (the private folder) and the app-data move in
- * scripts/portable-launcher.mjs. Nothing here deletes user data or overwrites files: a step
+ * Mirrors web/src/lib/meta-dir.ts (the private folder) and also moves the app-data folder. Nothing here deletes user data or overwrites files: a step
  * that can't finish leaves the old location in use, and the next launch tries again.
  * TODO(rename cleanup, after 2027-06-21): drop.
  */

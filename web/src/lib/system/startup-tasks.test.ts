@@ -54,8 +54,7 @@ describe("scheduleMissedRunCatchUp", () => {
     expect(mocks.trigger).not.toHaveBeenCalled();
   });
 
-  it.each([null, "portable"])("waits, then looks for jobs once (mode %s)", async (mode) => {
-    mocks.packagedMode.mockReturnValue(mode);
+  it("waits, then looks for jobs once", async () => {
     scheduleMissedRunCatchUp();
     await vi.advanceTimersByTimeAsync(CATCH_UP_DELAY_MS - 1);
     expect(mocks.loadSettings).not.toHaveBeenCalled();

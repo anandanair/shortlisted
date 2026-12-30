@@ -17,7 +17,7 @@ It runs on your own computer as a desktop app for Windows and Mac. You bring you
 
 <br />
 
-[![Download the app](https://img.shields.io/badge/⬇️%20Download-Desktop%20%26%20Portable%20App-2563EB?style=for-the-badge)](https://github.com/anandanair/shortlisted/releases/latest)
+[![Download the app](https://img.shields.io/badge/⬇️%20Download-Desktop%20App-2563EB?style=for-the-badge)](https://github.com/anandanair/shortlisted/releases/latest)
 
 <br />
 
@@ -82,10 +82,7 @@ Open the **[latest release](https://github.com/anandanair/shortlisted/releases/l
 
 Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…" means Apple chip, "Processor: … Intel" means Intel. Ignore the other files on the release page; the app uses them to update itself.
 
-Prefer not to install? The **portable app** runs from a folder and opens in your browser:
-
-- **Windows:** unzip `Shortlisted-portable-win-x64.zip` and double-click `Shortlisted.bat`
-- **macOS:** unzip `Shortlisted-portable-mac-arm64.zip` (or `mac-x64.zip`) and double-click `Shortlisted.command`
+Using the old portable version? It gets no more updates. Download a backup in **Settings → Data**, install the desktop app, and choose **Restore from a backup** on its first setup screen.
 
 > **First launch:** releases aren't code-signed yet. On Windows, click **More info → Run anyway**. On macOS, right-click the app and choose **Open**, or allow it under **System Settings → Privacy & Security**.
 
@@ -248,7 +245,6 @@ Demo mode isn't available on Vercel deployments.
 ## ☀️ Daily use & updates
 
 - **Desktop app:** open **Shortlisted** from the Start menu or Applications. Closing the window keeps it in the system tray or menu bar so the background searches keep running. Use the tray menu for **Launch at Login** or **Run Pipeline Now**.
-- **Portable app:** double-click `Shortlisted.bat` (Windows) or `Shortlisted.command` (macOS). It opens in your browser.
 - **Installed with the one-line script:** use the desktop shortcut, or [`start.bat`](start.bat) / [`start.sh`](start.sh).
 - **Updates:** when a new release is out, you'll see a notice and a dot in the footer. Open **What's new** and click **Update**. Your data and settings are kept, and database changes apply automatically.
 

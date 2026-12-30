@@ -40,10 +40,6 @@ export function isAppProjectName(name: string | null | undefined): boolean {
 export const META_DIR_NAME = ".shortlisted";
 export const LEGACY_META_DIR_NAME = ".jobtrack";
 
-/** Marker file at the root of a portable package. */
-export const PORTABLE_MARKER = ".shortlisted-portable";
-export const LEGACY_PORTABLE_MARKER = ".jobtrack-portable";
-
 /** Marker in web/.next naming the version a local build was made from. */
 export const BUILD_VERSION_MARKER = ".shortlisted-build-version";
 export const LEGACY_BUILD_VERSION_MARKER = ".jobtrack-build-version";

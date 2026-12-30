@@ -93,7 +93,6 @@ npm test                 # Vitest
 
 # Packaging
 npm run build:workers    # bundle workers into web/dist-workers/*.cjs
-npm run build:portable   # portable bundle (-- --zip for an archive)
 npm run build:desktop-resources
 npm --prefix desktop run dist:win   # Windows installer (dist:mac on macOS)
 
