@@ -145,7 +145,7 @@ export async function addAnyway(supabase: SupabaseClient, id: string, context: A
   const saved = await supabase
     .from("jobs")
     .upsert(
-      { ...jobRow(post, now), ...(score ? scoreColumns(score, now) : {}), job_state: "new", moved_to_list_at: now.toISOString() },
+      { ...jobRow(post, now), workplace_type: score?.setup ?? post.workplace_type ?? null, ...(score ? scoreColumns(score, now) : {}), job_state: "new", moved_to_list_at: now.toISOString() },
       { onConflict: "job_id", ignoreDuplicates: true }
     );
   if (saved.error) throw new Error(saved.error.message);

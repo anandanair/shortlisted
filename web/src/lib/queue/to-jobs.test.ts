@@ -14,6 +14,7 @@ const post = (id: string): ScrapedJob => ({ job_id: id, company: "Clinic", job_t
 const score = (verdict: Verdict, total = 80): JobScore => ({
   verdict,
   reason: verdict === "maybe" ? "May break: Night shifts" : null,
+  setup: null,
   resume_score: total,
   dream_score: total,
   total_score: total,
@@ -35,6 +36,13 @@ describe("saving checked jobs", () => {
     expect(await job("1")).toMatchObject({ job_state: "new", total_score: 80, maybe_reason: null, is_active: true });
     expect(await job("2")).toMatchObject({ job_state: "maybe", total_score: 64, maybe_reason: "May break: Night shifts" });
     expect(await job("3")).toBeUndefined();
+  });
+
+  it("labels a job with what the post says, then with what the site says", async () => {
+    await saveCheckedJob(supabase, { ...post("1"), workplace_type: "remote" }, { ...score("good"), setup: "hybrid" });
+    await saveCheckedJob(supabase, { ...post("2"), workplace_type: "remote" }, score("good"));
+    await saveCheckedJob(supabase, post("3"), score("good"));
+    expect([(await job("1")).workplace_type, (await job("2")).workplace_type, (await job("3")).workplace_type]).toEqual(["hybrid", "remote", null]);
   });
 
   it("follows a changed plan only for jobs in Maybe that the user hasn't touched", async () => {

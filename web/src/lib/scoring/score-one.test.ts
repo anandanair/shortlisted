@@ -46,7 +46,7 @@ describe("scoring one job", () => {
 
 describe("buildScoreUpdate", () => {
   const now = new Date("2026-12-21T10:00:00Z");
-  const evaluation = { verdict: "good", reason: null, resume_score: 72, dream_score: 70, total_score: 71, score_breakdown: { matched_skills: [], skill_gaps: [] } } as JobEvaluation;
+  const evaluation = { verdict: "good", reason: null, setup: null, resume_score: 72, dream_score: 70, total_score: 71, score_breakdown: { matched_skills: [], skill_gaps: [] } } as JobEvaluation;
 
   it("writes scores, scored_at and resets attempts when the columns exist", () => {
     expect(buildScoreUpdate(evaluation, { hasScoredAtColumn: true, attemptTracking: true }, now)).toEqual({

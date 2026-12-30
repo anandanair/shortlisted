@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HONEST_JOB_DATA_SQL } from "./sql/honest-job-data";
+import { HONEST_WORK_SETUP_SQL } from "./sql/honest-work-setup";
 import { JOB_QUEUE_SQL } from "./sql/job-queue";
 import { MAYBE_JOBS_SQL } from "./sql/maybe-jobs";
 import { MAYBE_SINCE_SQL } from "./sql/maybe-since";
@@ -1056,6 +1057,16 @@ ON CONFLICT DO NOTHING;`,
 
 INSERT INTO "public"."schema_migrations" ("version")
 VALUES ('20261227_01_honest_job_data')
+ON CONFLICT DO NOTHING;`,
+  },
+  {
+    id: "20261230_01_honest_work_setup",
+    title: "Work Setup Labels",
+    description: "Removes \"Onsite\" from jobs whose post doesn't say how the work is done.",
+    sql: `${HONEST_WORK_SETUP_SQL}
+
+INSERT INTO "public"."schema_migrations" ("version")
+VALUES ('20261230_01_honest_work_setup')
 ON CONFLICT DO NOTHING;`,
   },
 ];
