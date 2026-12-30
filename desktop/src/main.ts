@@ -562,11 +562,22 @@ function removeLegacyUpdaterCache(): void {
   timer.unref();
 }
 
+/** `Shortlisted.exe --quit` closes the running app like Quit in the tray menu (scripts/test-build.mjs). */
+const QUIT_FLAG = "--quit";
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
+} else if (process.argv.includes(QUIT_FLAG)) {
+  // Nothing to quit, but a search that ran after the app was closed can leave the database host.
+  void stopLocalDbHost(app.getPath("userData")).finally(() => app.exit());
 } else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    if (argv.includes(QUIT_FLAG)) {
+      isQuitting = true;
+      app.quit();
+      return;
+    }
     showMainWindow();
   });
 

@@ -114,12 +114,31 @@ export function releaseHasUpdateFiles(
   return expected.every((name) => names.has(name.toLowerCase()));
 }
 
+/** What a build made with `npm run test-build` was made from. Releases don't have this. */
+export interface TestBuild {
+  commit: string;
+  branch: string;
+  /** Files that weren't committed. */
+  changes: number;
+  builtAt: string;
+}
+
+export function readTestBuild(root: string): TestBuild | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ path.join(root, "test-build.json"), "utf-8"));
+    return typeof parsed?.commit === "string" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Reads the installed application version and optional production build marker.
  */
 export function getLocalAppVersion(): {
   version: string;
   buildVersion: string | null;
+  testBuild: TestBuild | null;
 } {
   const root = resolveRepoRoot();
   const packagePaths = [
@@ -154,7 +173,7 @@ export function getLocalAppVersion(): {
     break;
   }
 
-  return { version, buildVersion };
+  return { version, buildVersion, testBuild: readTestBuild(root) };
 }
 
 /**

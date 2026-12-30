@@ -9,6 +9,8 @@
     "build:workers": "node scripts/build-workers.mjs",
     "build:desktop-resources": "node scripts/build-desktop-resources.mjs",
     "build:desktop-main": "node scripts/build-desktop-main.mjs",
+    "test-build": "node scripts/test-build.mjs",
+    "test-build:undo": "node scripts/test-build.mjs --undo",
     "start": "npm --prefix web run start",
     "install:web": "npm --prefix web install",
     "scrape": "npm --prefix web run scrape --",
