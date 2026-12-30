@@ -80,6 +80,7 @@ export default function Footer() {
               className={linkClass}
             >
               <span className="font-mono text-[11px] tabular-nums">v{version}</span>
+              <span className="rounded-full border border-border px-1.5 py-px text-[10px] font-semibold">Beta</span>
               {updateReady && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-1.5 py-px text-[11px] font-semibold text-primary-soft-foreground">
                   <span className="relative flex size-1.5">

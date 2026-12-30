@@ -34,6 +34,8 @@ export function renderDownloadGuide(version: string, repoUrl: string = UPSTREAM_
     DOWNLOAD_GUIDE_START,
     "## 📥 Which file do I download?",
     "",
+    `**Shortlisted is in beta.** It is updated often, and some things may not work right yet. If something breaks, [report a problem](${repoUrl}/issues/new).`,
+    "",
     "You only need **one** file. Find your computer below and click its file to download it.",
     "",
     "| Your computer | Download this |",

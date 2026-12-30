@@ -11,6 +11,8 @@
 **Shortlisted finds jobs for you through the day, scores each one against your resume, tailors your resume and cover letter for the best matches, and keeps track of every application.**
 It runs on your own computer as a desktop app for Windows and Mac. You bring your own AI key (Gemini has a free tier), and your data stays with you.
 
+**Shortlisted is in beta.** It is updated often, and some things may not work right yet. If something breaks, [report a problem](https://github.com/anandanair/shortlisted/issues/new).
+
 *Formerly **JobTrack** (`anandanair/job-scraper`). Existing installs keep working and move over by themselves.*
 
 [Quick start](#-quick-start) • [Screenshots](#-screenshots) • [Features](#-features) • [Demo mode](#-demo-mode) • [Daily use & updates](#-daily-use--updates) • [For developers](docs/DEVELOPMENT.md) • [Contributing](CONTRIBUTING.md)
