@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { getPackagedMode, getWebDir } from "@/lib/paths";
-import { shouldUseCompiledWorker } from "./compiled-worker";
+import { TSX_NODE_ARGS, shouldUseCompiledWorker } from "./compiled-worker";
 
 export interface WorkerCommand {
   /** Executable: always the current Node (or Electron-as-Node) binary. */
@@ -32,7 +32,7 @@ export function resolveWorkerCommand(name: string, webDir: string = getWebDir())
   }
 
   if (canRunSource) {
-    return { command: process.execPath, args: [tsxCli, script], cwd: webDir, env };
+    return { command: process.execPath, args: [...TSX_NODE_ARGS, script], cwd: webDir, env };
   }
   return null;
 }

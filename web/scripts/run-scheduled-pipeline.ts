@@ -6,7 +6,7 @@ import { spawnSync } from "child_process";
 import { getWebDir } from "../src/lib/paths";
 import { appEnv } from "../src/lib/env-compat";
 import { acquirePipelineLock, releasePipelineLock } from "../src/lib/system/pipeline-lock";
-import { shouldUseCompiledWorker } from "../src/lib/system/compiled-worker";
+import { TSX_NODE_ARGS, shouldUseCompiledWorker } from "../src/lib/system/compiled-worker";
 import { createSupabaseStaticClient, isSupabaseConfigured } from "../src/utils/supabase/server";
 import { findRunInFlight } from "../src/lib/system/run-in-flight";
 import { closedJobsCheckDue, tailoringDue } from "../src/lib/system/after-visit";
@@ -29,7 +29,7 @@ function runWorkerScript(scriptRelPath: string, args: string[], triggerType: str
     cmdArgs = [compiledWorker, ...args];
   } else if (fs.existsSync(tsxCli)) {
     cmd = process.execPath;
-    cmdArgs = [tsxCli, scriptRelPath, ...args];
+    cmdArgs = [...TSX_NODE_ARGS, scriptRelPath, ...args];
   }
 
   console.log(`\n[Pipeline] Running ${scriptRelPath} ${args.join(" ")}...`);
@@ -43,6 +43,9 @@ function runWorkerScript(scriptRelPath: string, args: string[], triggerType: str
         : {}),
     },
     stdio: "inherit",
+    // In the background there is no console to share, so Windows would open one for each step.
+    // In a terminal it stays off: a hidden child can't print there.
+    windowsHide: !process.stdout.isTTY,
     shell: process.platform === "win32" && cmd === "npx",
   });
 
