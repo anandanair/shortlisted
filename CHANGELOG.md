@@ -2,6 +2,13 @@
 
 All notable changes to **JobTrack** are documented in this file.
 
+## [4.1.1](https://github.com/anandanair/shortlisted/compare/v4.1.0...v4.1.1) (2026-12-30)
+
+
+### Fixed
+
+* **scoring:** compare work setup deal-breakers with the plan and stop guessing labels ([6e50408](https://github.com/anandanair/shortlisted/commit/6e50408d7898b25b9c5b26a42441027e5473dd8e))
+
 ## [4.1.0](https://github.com/anandanair/shortlisted/compare/v4.0.0...v4.1.0) (2026-12-27)
 
 
