@@ -75,7 +75,7 @@ const projectEntry = (p: Project, index: number): MasterEntry =>
 const customEntry = (e: CustomSectionEntry, section: number, index: number): MasterEntry =>
   entry(`entry_${section + 1}_${index + 1}`, e.title, listed([listed([e.title, e.subtitle, e.location]), e.date], ". "), e);
 
-/** Short names a project goes by: "GPC Operations Platform (GPC Ops)" and "Click4IT — Operations". */
+/** Short names a project goes by: "Ward Operations Platform (Ward Ops)" and "HelpHub — Operations". */
 export function shortNames(name: string): string[] {
   const inBrackets = [...name.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]);
   const start = name.split(/\s+[-–—|:]\s+|\s*[(:]/)[0];
