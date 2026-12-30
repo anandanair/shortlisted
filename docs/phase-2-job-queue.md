@@ -166,6 +166,8 @@ Only a blocked company, a skill to avoid in the title, or an internship when the
 
 Posts rarely mention likes, so a like that isn't mentioned counts for nothing, neither for nor against, and the job page says "not stated". The 10 company points are shared out over the other four parts in proportion (work 44, likes 22, level 17, setup 17). Pay is compared in code, and the pay limit isn't sent as a question.
 
+A deal-breaker that is only about the work setup isn't sent either (since 2026-12-30). Asked whether a job breaks the rule "Mostly on-site, little remote work", the sorter took the rule for a wish: 21 of 23 remote jobs "broke" it and 21 of 23 on-site jobs didn't. Its answer about the work setup in the post was right, so code compares that with the plan. Deal-breakers that also say something else are still asked.
+
 **Good, maybe or no**
 - One number, the headline score, decides both the percentage and the tab.
 - In the trial's simpler formula, good jobs scored 0.71 or more and maybes 0.49 to 0.72. The real cut-offs were set in step 4, one pair for each sorter.

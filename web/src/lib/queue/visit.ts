@@ -19,6 +19,7 @@ import { dailyGoals, type Goals } from "./goals";
 import { amountDue, EASY_POSTS, LINKEDIN_POSTS, LINKEDIN_WORDS, QUICK_POSTS, QUICK_WORDS, TEXTS_PER_VISIT, UNSCORED_PER_VISIT } from "./pace";
 import { VisitTracker, type VisitProgress } from "./progress";
 import { readPost } from "./read";
+import { recheckSetupLimits } from "./recheck";
 import { SITE_SOURCES } from "./sites";
 import { sortWaiting } from "./sort";
 import { getSorterPause, pauseSorter } from "./sorter-pause";
@@ -190,6 +191,7 @@ class Visit {
     await tidyQueue(this.supabase, this.now());
     await clearOldMaybes(this.supabase, this.now());
     await recheckOldResults(this.supabase, this.context.planVersion);
+    await recheckSetupLimits(this.supabase, this.context.plan, this.context.planVersion);
     await this.searchEasySites();
     if (this.sites.includes("linkedin")) await this.searchLinkedIn();
     await this.sort();

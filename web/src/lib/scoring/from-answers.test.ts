@@ -4,6 +4,7 @@ import { RESUME_SUBSCORE_MAX, SORTER_WANT_MAX } from "@/lib/scoring";
 import { postQuestions } from "@/lib/sorter/questions";
 import type { SorterAnswers } from "@/lib/sorter/types";
 import { CUT_OFFS, scoreFromAnswers, type PostedPay } from "./from-answers";
+import { isOnlySetup, planLimits } from "./limits";
 
 const plan = sanitizePlan({
   directions: [
@@ -71,6 +72,34 @@ describe("the score from the sorter's answers", () => {
     expect(score(answers(0, { limit_L1: pick("breaks") }))).toMatchObject({ verdict: "no", reason: "May break: Night shifts" });
     const unclear = score(answers(1, { limit_L1: pick("unclear") }));
     expect(unclear).toMatchObject({ verdict: "good", score_breakdown: { limits: [{ limit: "Night shifts", status: "unclear", quote: null }] } });
+  });
+
+  it("compares a deal-breaker about the work setup with the plan, however it is worded", () => {
+    const verdictOf = (dealbreaker: string, workModes: string[], setup: string) => {
+      const own = sanitizePlan({ ...plan, dealbreakers: [dealbreaker, "Night shifts"], locations: [{ name: "Leeds, United Kingdom", workModes }] });
+      expect(Object.keys(postQuestions(own)).filter((key) => key.startsWith("limit_"))).toEqual(["limit_L2"]); // numbers stay the same
+      const given = answers(1, { setup: pick(setup), limit_L1: pick("breaks"), limit_L2: pick("fine") });
+      const { verdict, reason, setup: label, score_breakdown } = scoreFromAnswers(own, given, {}, { sorter: "main", planVersion: 3 });
+      return [verdict, reason, label, score_breakdown.limits?.[0]?.status ?? null];
+    };
+    const onSite = "Mostly on-site, little remote work";
+    expect(verdictOf(onSite, ["remote", "hybrid"], "remote")).toEqual(["good", null, "remote", null]);
+    expect(verdictOf(onSite, ["remote", "hybrid"], "hybrid")).toEqual(["good", null, "hybrid", null]);
+    expect(verdictOf(onSite, ["remote", "hybrid"], "unstated")).toEqual(["good", null, null, null]);
+    expect(verdictOf(onSite, ["remote", "hybrid"], "onsite")).toEqual(["maybe", `May break: ${onSite}`, "onsite", "broken"]);
+    expect(verdictOf(onSite, ["remote"], "hybrid")).toEqual(["good", null, "hybrid", "unclear"]);
+    expect(verdictOf("No remote work", ["onsite"], "remote")).toEqual(["maybe", "May break: No remote work", "remote", "broken"]);
+    expect(verdictOf("No remote work", ["onsite"], "onsite")).toEqual(["good", null, "onsite", null]);
+  });
+
+  it("still asks about deal-breakers that say more, and when any setup is fine", () => {
+    for (const text of ["Mostly on-site", "No hybrid", "100% in the office", "Only working from home", "Fully remote"]) expect(isOnlySetup(text), text).toBe(true);
+    for (const text of ["Regular night work on-site", "More than 3 days on-site", "Office work", "Remote locations", "Care at home", "No time to rest"]) {
+      expect(isOnlySetup(text), text).toBe(false);
+    }
+    const kinds = (workModes: string[]) =>
+      planLimits(sanitizePlan({ dealbreakers: ["Mostly on-site"], locations: [{ name: "Leeds, United Kingdom", workModes }] })).map((l) => l.kind);
+    expect([kinds(["remote"]), kinds([]), kinds(["remote", "hybrid", "onsite"])]).toEqual([["setup"], ["dealbreaker"], ["dealbreaker"]]);
   });
 
   it("says what a maybe is missing", () => {

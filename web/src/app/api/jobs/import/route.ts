@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     }
     const { title: finalTitle, company: finalCompany, location: finalLocation, description: finalDescription, provider } = posting;
     const extractedJobId = posting.jobId;
-    let finalWorkplaceType = posting.workplaceType;
+    const workplaceType = posting.workplaceType || null;
 
     if (!finalTitle || !finalDescription) {
       return NextResponse.json(
@@ -39,14 +39,6 @@ export async function POST(request: Request) {
     const supabase = await createSupabaseServerClient();
     const jobId = extractedJobId || `imported_${crypto.randomBytes(6).toString("hex")}`;
 
-    // Infer workplace type if not set
-    if (!finalWorkplaceType) {
-      const combined = `${finalTitle} ${finalLocation} ${finalDescription.slice(0, 1000)}`.toLowerCase();
-      if (combined.includes("remote")) finalWorkplaceType = "remote";
-      else if (combined.includes("hybrid")) finalWorkplaceType = "hybrid";
-      else finalWorkplaceType = "onsite";
-    }
-
     const newJobPayload = {
       job_id: jobId,
       company: finalCompany || "Unknown Company",
@@ -55,7 +47,7 @@ export async function POST(request: Request) {
       location: finalLocation,
       description: finalDescription,
       provider,
-      workplace_type: finalWorkplaceType,
+      workplace_type: workplaceType,
       application_url: url ? url.trim() : null,
       status: "new",
       job_state: "new",
@@ -95,7 +87,7 @@ export async function POST(request: Request) {
       // Whatever the score, it stays on the list: the user chose this job.
       const { data: updatedJob } = await supabase
         .from("jobs")
-        .update(buildScoreUpdate(evalResult, await probeScoringColumns(supabase)))
+        .update({ ...buildScoreUpdate(evalResult, await probeScoringColumns(supabase)), workplace_type: workplaceType ?? evalResult.setup })
         .eq("job_id", jobId)
         .select()
         .single();

@@ -208,14 +208,6 @@ export async function fetchCareersFutureJobDetails(
     }
 
     const finalJobId = jobData.uuid || jobId;
-    const descLower = markdown.toLowerCase();
-    let workplaceType: "remote" | "hybrid" | "onsite" = "onsite";
-    if (descLower.includes("fully remote") || descLower.includes("100% remote") || descLower.includes("work from home")) {
-      workplaceType = "remote";
-    } else if (descLower.includes("hybrid") || descLower.includes("flexible work")) {
-      workplaceType = "hybrid";
-    }
-
     const salaryTypeStr = jobData.salary?.type?.salaryType?.toLowerCase() || "monthly";
     const salaryPeriod = salaryTypeStr.includes("annual") || salaryTypeStr.includes("year")
       ? "year"
@@ -236,7 +228,7 @@ export async function fetchCareersFutureJobDetails(
       salary_max: jobData.salary?.maximum ? Number(jobData.salary.maximum) : null,
       salary_currency: "SGD",
       salary_period: salaryPeriod,
-      workplace_type: workplaceType,
+      workplace_type: null, // the sorter reads it from the text
       application_url: `https://www.mycareersfuture.gov.sg/job/${finalJobId}`,
     };
   } catch (err) {

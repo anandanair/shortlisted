@@ -16,7 +16,7 @@ function check(error: { message: string } | null, doing: string): void {
 }
 
 /** What a score writes to a job. */
-export const scoreColumns = (score: Omit<JobScore, "verdict" | "reason">, now: Date) => ({
+export const scoreColumns = (score: Omit<JobScore, "verdict" | "reason" | "setup">, now: Date) => ({
   resume_score: score.resume_score,
   dream_score: score.dream_score,
   total_score: score.total_score,
@@ -28,7 +28,7 @@ export const scoreColumns = (score: Omit<JobScore, "verdict" | "reason">, now: D
 });
 
 /** Jobs in Maybe that the user hasn't passed on, moved to the list or applied to. */
-const untouchedMaybes = (supabase: SupabaseClient, values: Record<string, unknown>) =>
+export const untouchedMaybes = (supabase: SupabaseClient, values: Record<string, unknown>) =>
   supabase.from("jobs").update(values).eq("job_state", "maybe").in("status", ACTIVE_UNAPPLIED_STATUSES).is("is_interested", null).is("moved_to_list_at", null);
 
 /** Saves a checked job. Doing it twice changes nothing, so a visit may stop at any point. */
@@ -40,7 +40,7 @@ export async function saveCheckedJob(supabase: SupabaseClient, post: ScrapedJob,
   if (verdict !== "no") {
     const { data, error } = await supabase
       .from("jobs")
-      .upsert({ ...jobRow(post, now), ...scoreColumns(score, now), ...state }, { onConflict: "job_id", ignoreDuplicates: true })
+      .upsert({ ...jobRow(post, now), workplace_type: score.setup ?? post.workplace_type ?? null, ...scoreColumns(score, now), ...state }, { onConflict: "job_id", ignoreDuplicates: true })
       .select("job_id");
     check(error, "save a job");
     if (data?.length) return;
