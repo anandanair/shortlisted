@@ -9,6 +9,7 @@ export type AppEnvKey =
   | "DB_HOST_IDLE_MS"
   | "DEBUG_LOCAL_SQL"
   | "ALLOWED_HOSTS"
+  | "BACKGROUND_RUNS"
   | "DESKTOP_CONTROL_URL"
   | "DESKTOP_TOKEN"
   | "BUILD_TARGET";

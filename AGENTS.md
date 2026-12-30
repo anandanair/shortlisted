@@ -102,6 +102,7 @@ Always run commands from the project root:
 | Command | Action | Implementation |
 | :--- | :--- | :--- |
 | `npm run dev` | Starts Next.js development server on `http://localhost:3000` | `npm --prefix web run dev` |
+| `npm run dev:pull-data` | Replaces this checkout's database with a copy of the installed app's (one way) and switches off its background runs | `npm --prefix web run dev:pull-data` |
 | `npm run build` | Builds the Next.js production bundle | `npm --prefix web run build` |
 | `npm run start` | Starts Next.js production server | `npm --prefix web run start` |
 | `npm run install:web` | Installs dependencies for the `web/` application | `npm --prefix web install` |
@@ -125,6 +126,7 @@ Always run commands from the project root:
   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
   - `SUPABASE_SERVICE_ROLE_KEY`
   - `SHORTLISTED_DB_MODE` (`local` | `supabase`; written by setup. Missing = Supabase when credentials exist)
+  - `SHORTLISTED_BACKGROUND_RUNS` (`off` in a development copy: no hourly run and no search after a server start)
   *(Note: AI settings and API keys live only in the `app_settings` table; job preferences live in the approved search plan, `search_plans`)*
 
 For in-depth details on database schemas, types, and component architectures, see [`memory/context.md`](memory/context.md).

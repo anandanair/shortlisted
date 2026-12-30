@@ -62,6 +62,21 @@ Open [http://localhost:3000/setup](http://localhost:3000/setup).
   ```
   AI keys and preferences live in the `app_settings` table, not in env files.
 
+## Working next to an installed app
+
+If you also use the installed Shortlisted app on the same computer, let that one look for jobs and give your checkout a copy of its data:
+
+```bash
+npm run dev:pull-data    # the installed app must be open
+```
+
+- It replaces the checkout's database (`.shortlisted/db`) with a copy of the installed app's. It never writes to the installed app. The checkout's previous database stays in `.shortlisted/db-backups/db.before-restore` until the next pull.
+- It adds `SHORTLISTED_BACKGROUND_RUNS=off` to `web/.env.local`, so the checkout never searches by itself: no hourly run and no search after the server starts. Without it both copies search and both use your AI key. Searches you start yourself (**Find new jobs**, `npm run visit -- --now`) still run and still cost tokens.
+- To test the automatic runs themselves, set it to `on` for a while.
+- The installed app usually has port 3000, so `npm run dev` picks the next free one. Check the address it prints.
+
+Pull again whenever you want fresh data, usually when you start a new branch. Migrations from your branch run on the copy only.
+
 ## Commands
 
 Run from the repository root:
@@ -69,6 +84,7 @@ Run from the repository root:
 ```bash
 # App
 npm run dev              # dev server (http://localhost:3000)
+npm run dev:pull-data    # copy the installed app's data into this checkout
 npm run build            # production build
 npm run start            # production server
 npm run typecheck        # TypeScript (app + tests)
