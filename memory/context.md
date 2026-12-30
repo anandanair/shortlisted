@@ -88,7 +88,7 @@ graph TD
 ├── scripts/                    # Zero-dependency cross-platform launcher, packagers & self-updater helpers
 │   ├── launch-helper.mjs       # Port 3000 reuse, lock-hash / production build guard (npm stdout routed to stderr), and /api/system/health browser opener
 │   ├── retry-stuck-release.sh  # Used by retry-release.yml; `--check <run id> <attempt>` only prints retry, stop or done
-│   ├── build-workers.mjs       # Bundles web/scripts/*.ts into web/dist-workers/*.cjs via esbuild (used when packaged, or in a checkout only while newer than web/src + web/scripts: `shouldUseCompiledWorker` in web/src/lib/system/compiled-worker.ts, used by worker-command.ts, "Run now" and the pipeline's steps; otherwise tsx)
+│   ├── build-workers.mjs       # Bundles web/scripts/*.ts into web/dist-workers/*.cjs via esbuild (used when packaged, or in a checkout only while newer than web/src + web/scripts: `shouldUseCompiledWorker` in web/src/lib/system/compiled-worker.ts, used by worker-command.ts, "Run now" and the pipeline's steps; otherwise tsx as `node --import tsx`, never tsx's CLI, which opens a terminal window on Windows)
 │   ├── build-desktop-main.mjs  # Compiles desktop/src/{main,preload}.ts via esbuild + copies the loading screen and logo into dist-electron/loading/
 │   ├── build-desktop-resources.mjs # Stages standalone app + compiled workers into desktop/resources/app
 │   ├── test-build.mjs          # Windows: `npm run test-build` installs the checkout over the installed app; `test-build:undo` puts the latest release back

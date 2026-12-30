@@ -2,6 +2,13 @@ import fs from "fs";
 import path from "path";
 import { getPackagedMode } from "@/lib/paths";
 
+/**
+ * Node arguments that run a TypeScript worker with tsx (cwd must be web/). Not tsx's own CLI:
+ * that starts a second Node process, and on Windows the second one opens a terminal window
+ * when the first was started detached.
+ */
+export const TSX_NODE_ARGS = ["--import", "tsx"];
+
 const SOURCE_DIRS = ["src", "scripts"];
 const SOURCE_FILE = /\.(ts|tsx|mts|cts|js|mjs|cjs|json|sql)$/;
 const CACHE_MS = 10_000;

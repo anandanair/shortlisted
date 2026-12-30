@@ -3,7 +3,7 @@ import os from "os";
 import path from "path";
 import { spawn, spawnSync } from "child_process";
 import { getMetaDir } from "@/lib/meta-dir";
-import { shouldUseCompiledWorker } from "./compiled-worker";
+import { TSX_NODE_ARGS, shouldUseCompiledWorker } from "./compiled-worker";
 import {
   getDataDir,
   getPackagedMode,
@@ -630,7 +630,7 @@ export function triggerPipelineBackground(
     }
     if (fs.existsSync(tsxCli)) {
       cmd = process.execPath;
-      args = [tsxCli, scriptPath, ...flags];
+      args = [...TSX_NODE_ARGS, scriptPath, ...flags];
     }
   }
 
