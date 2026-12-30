@@ -10,6 +10,7 @@ import { shouldUseCompiledWorker } from "../src/lib/system/compiled-worker";
 import { createSupabaseStaticClient, isSupabaseConfigured } from "../src/utils/supabase/server";
 import { findRunInFlight } from "../src/lib/system/run-in-flight";
 import { closedJobsCheckDue, tailoringDue } from "../src/lib/system/after-visit";
+import { backgroundRunsOff } from "../src/lib/system/background-runs";
 import { isMoveInProgress } from "../src/lib/db/move/lock";
 import { isPausedForPlan } from "../src/lib/plan/gate";
 import { AppSettings } from "../src/types";
@@ -61,6 +62,11 @@ async function main() {
   console.log("============================================================");
   console.log(`  Shortlisted Local Scheduled Pipeline (${new Date().toISOString()})`);
   console.log("============================================================");
+
+  if (!isForced && backgroundRunsOff()) {
+    console.log("[Pipeline] Background runs are off for this copy (SHORTLISTED_BACKGROUND_RUNS). Skipping.");
+    return;
+  }
 
   if (!isSupabaseConfigured()) {
     console.log("[Pipeline] Supabase is not configured yet. Skipping scheduled run.");

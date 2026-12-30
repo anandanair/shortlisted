@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "npm --prefix web run dev",
+    "dev:pull-data": "npm --prefix web run dev:pull-data --",
     "build": "npm --prefix web run build",
     "build:workers": "node scripts/build-workers.mjs",
     "build:portable": "node scripts/build-portable.mjs",

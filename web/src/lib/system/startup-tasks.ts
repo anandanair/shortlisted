@@ -1,4 +1,5 @@
 import { getPackagedMode } from "@/lib/paths";
+import { backgroundRunsOff } from "@/lib/system/background-runs";
 import { triggerPipelineBackground } from "@/lib/system/local-scheduler";
 import { createSupabaseStaticClient, isSupabaseConfigured } from "@/utils/supabase/server";
 
@@ -26,7 +27,7 @@ export function resumePhoneAccessInBackground(): void {
 
 /** Looks for jobs once after start, because the computer may have been off for a while. */
 async function runStartVisit(): Promise<void> {
-  if (!isSupabaseConfigured()) return;
+  if (backgroundRunsOff() || !isSupabaseConfigured()) return;
   const { data: settings } = await createSupabaseStaticClient()
     .from("app_settings")
     .select("automation_mode, setup_completed")
