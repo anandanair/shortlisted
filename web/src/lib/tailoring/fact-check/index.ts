@@ -113,7 +113,7 @@ export function closestBullets(bullets: string[], like: string, limit: number): 
   return best.sort((a, b) => a.i - b.i).map((b) => b.text);
 }
 
-export { addCite, isSameText, listClaims, originalOf } from "./claims";
+export { addCite, isSameText, listClaims, listSkillClaims, originalOf } from "./claims";
 export type { Claim, Cites } from "./claims";
 export { changeItems, listItems } from "./items";
 export type { FactItem, TailoredContent } from "./items";

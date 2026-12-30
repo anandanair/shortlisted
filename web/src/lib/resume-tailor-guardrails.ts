@@ -1,6 +1,6 @@
 import type {
   CurationPlan,
-  DroppedBullet,
+  KeptLine,
   Experience,
   CustomSection,
   CustomSectionEntry,
@@ -21,11 +21,15 @@ import {
   changeItems,
   checkFacts,
   closestBullets,
+  isSameText,
   isWork,
   jobRef,
   keepKnownSkills,
   listItems,
+  originalOf,
+  sentencesOf,
   totalWorkYears,
+  type Cites,
 } from "@/lib/tailoring/fact-check";
 
 export { containsTermWithBoundary, jobRef, parseFuzzyYear, serializeBaseResumeText };
@@ -760,7 +764,7 @@ function summaryOpener(baseResume: Resume): string {
 }
 
 /**
- * A summary without the wrong sentences. Never the summary of the master itself: that one isn't
+ * A summary without the wrong sentences. Never the summary of the main resume itself: that one isn't
  * written for this job and may ask for a different one.
  */
 function safeSummary(
@@ -768,7 +772,9 @@ function safeSummary(
   tailoredResume: TailoredResumePayload,
   curationPlan: CurationPlan,
   jobDetails: { job_title?: string },
-): string {
+  unproven: Set<string>,
+): { summary: string; left: string[] } {
+  const opener = summaryOpener(baseResume);
   const passes = (summary: string) =>
     auditTailoredResumeGrounding(
       baseResume,
@@ -777,43 +783,41 @@ function safeSummary(
       jobDetails,
     ).passed;
 
-  const opener = summaryOpener(baseResume);
-  const [written = "", ...rest] = (tailoredResume.summary || "").split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"'(])/u);
-  // Often only the title at the start is wrong: "Data Engineer with 5+ years..." The rest can stay.
-  const retitled = written.replace(/^.*?(?=\s(?:with|who)\s)/, opener.replace(/ with .*$|\.$/, ""));
-  const first = passes(written) ? written : retitled;
-  const firstIsFine = Boolean(first) && passes(first);
-  const kept = rest.filter((sentence) => passes(`${opener} ${sentence}`));
-  const trimmed = [firstIsFine ? first : opener, ...kept].join(" ");
-  if ((firstIsFine || kept.length > 0) && passes(trimmed)) return trimmed;
-
-  const planned = (curationPlan.strategy_summary || "").trim();
-  if (planned.length >= 20 && passes(planned)) return planned;
-
+  const sentences = sentencesOf(tailoredResume.summary || "");
+  const fine = sentences.map((s, i) => !unproven.has(s) && passes(i === 0 ? s : `${opener} ${s}`));
+  const left = sentences.filter((_, i) => !fine[i]);
+  const kept = sentences.filter((_, i) => fine[i]);
+  if (kept.length > 0) {
+    const summary = [...(fine[0] ? [] : [opener]), ...kept].join(" ");
+    if (passes(summary)) return { summary, left };
+  }
   const skills = tailoredResume.skills.slice(0, 5);
-  const withSkills = `${opener} Skilled in ${skills.join(", ")}.`;
-  return skills.length > 0 && passes(withSkills) ? withSkills : opener;
+  return { summary: skills.length > 0 ? `${opener} Skilled in ${skills.join(", ")}.` : opener, left: sentences };
 }
 
-/** Why a bullet was taken out, in words for the user. */
-function plainReason(violation: TailoringViolation, where: string): string {
-  const term = violation.matched_term || "Something";
-  if (violation.code === "missing_skill_leak") return `${term} isn't on your main resume`;
-  const place = where ? `under ${where} on your main resume` : "in that job on your main resume";
-  return `${term} isn't ${place}${violation.found_in ? `, but under ${violation.found_in}` : ""}`;
+/** Why a line wasn't used, in words for the user. */
+function plainReason(violations: TailoringViolation[], where: string): string {
+  // A number or name says more than "it isn't there".
+  const violation = violations.find((v) => v.matched_term && v.code !== "tenure_stack_fusion") ?? violations[0];
+  const term = violation?.matched_term;
+  if (!term || violation.code === "unsupported_meaning" || violation.code === "tenure_stack_fusion") return "Says more than your main resume";
+  if (violation.code === "missing_skill_leak" || where === "Summary") return `${term} isn't on your main resume`;
+  if (violation.code === "unheld_target_title_claim") return `${term} isn't a job title you had`;
+  return `${term} isn't under ${where} on your main resume${violation.found_in ? `, but under ${violation.found_in}` : ""}`;
 }
 
 /**
- * Stage 2.5d: takes out what is still wrong after the AI had its chance to fix it. Only the wrong
- * bullets go. A job or project that would end up empty gets its closest original bullet back.
+ * Puts the user's own lines in place of what is still wrong after the AI had its chance to fix it.
+ * A line whose original is already in the resume is left out, but no job or project ends up empty.
  */
-export function dropWrongItems(
+export function restoreOriginals(
   baseResume: Resume,
   tailoredResume: TailoredResumePayload,
   curationPlan: CurationPlan,
   audit: TailoringAuditResult,
   jobDetails: { job_title?: string },
-): { resume: TailoredResumePayload; dropped: DroppedBullet[] } {
+  cites: Cites = {},
+): { resume: TailoredResumePayload; kept: KeptLine[] } {
   const verifiedMissing = getVerifiedMissingSkills(baseResume, curationPlan);
   const hasMissing = (text: string) => verifiedMissing.some((m) => containsTermWithBoundary(text, m));
   const skills = tailoredResume.skills.filter((s) => !hasMissing(s));
@@ -825,24 +829,36 @@ export function dropWrongItems(
     ),
   };
 
-  const wrong = new Map<string, TailoringViolation>();
-  for (const v of audit.violations) if (v.item_id && !wrong.has(v.item_id)) wrong.set(v.item_id, v);
   const items = listItems(baseResume, cleaned);
+  const wrong = new Map(items.map((item) => [item.id, audit.violations.filter((v) => v.item_id === item.id)] as const).filter(([, v]) => v.length > 0));
   const changes = new Map<string, string | null>();
-  const dropped: DroppedBullet[] = [];
+  const kept: KeptLine[] = [];
+  /** What the lines that stay already tell. */
+  const told = items.filter((i) => i.id.includes(".bullets.") && !wrong.has(i.id)).flatMap((i) => [i.text, originalOf(i, cites) ?? i.text]);
+  const isTold = (text: string) => told.some((t) => isSameText(t, text));
 
   for (const item of items) {
-    const violation = wrong.get(item.id);
-    if (!violation) continue;
+    const violations = wrong.get(item.id);
+    if (!violations) continue;
     if (item.id === "summary") {
-      changes.set(item.id, safeSummary(baseResume, cleaned, curationPlan, jobDetails));
+      const unproven = new Set(violations.flatMap((v) => (v.text ? [v.text] : [])));
+      const { summary, left } = safeSummary(baseResume, cleaned, curationPlan, jobDetails, unproven);
+      changes.set(item.id, summary);
+      for (const text of left) {
+        const about = violations.filter((v) => (v.text ? v.text === text : v.matched_term && containsTermWithBoundary(text, v.matched_term)));
+        kept.push({ where: item.where, text, original: null, reason: plainReason(about, item.where) });
+      }
     } else if (item.id.endsWith(".content")) {
       const section = cleaned.custom_sections?.[Number(item.id.split(".")[1])];
-      const original = (baseResume.custom_sections || []).find((cs) => cs.id === section?.id);
-      changes.set(item.id, original?.content?.trim() || "");
+      const original = (baseResume.custom_sections || []).find((cs) => cs.id === section?.id)?.content?.trim() || "";
+      changes.set(item.id, original);
+      kept.push({ where: item.where, text: item.text, original: original || null, reason: plainReason(violations, item.where) });
     } else {
-      changes.set(item.id, null);
-      dropped.push({ where: item.where, text: item.text, reason: plainReason(violation, item.where) });
+      const found = originalOf(item, cites);
+      const original = found && !isTold(found) ? found : null;
+      if (original) told.push(original);
+      changes.set(item.id, original);
+      kept.push({ where: item.where, text: item.text, original, reason: plainReason(violations, item.where) });
     }
   }
 
@@ -850,10 +866,13 @@ export function dropWrongItems(
   const entryOf = (id: string) => id.replace(/\.bullets\.\d+$/, "");
   for (const entry of new Set(items.filter((i) => changes.get(i.id) === null).map((i) => entryOf(i.id)))) {
     const own = items.filter((i) => i.id.startsWith(`${entry}.bullets.`));
-    if (own.some((i) => !changes.has(i.id))) continue;
+    if (own.some((i) => changes.get(i.id) !== null)) continue;
     const [closest] = closestBullets(own[0].source?.bullets || [], own.map((i) => i.text).join(" "), 1);
-    if (closest) changes.set(own[0].id, closest);
+    if (!closest) continue;
+    changes.set(own[0].id, closest);
+    const line = kept.find((k) => k.text === own[0].text && k.where === own[0].where);
+    if (line) line.original = closest;
   }
 
-  return { resume: changeItems(cleaned, changes), dropped };
+  return { resume: changeItems(cleaned, changes), kept };
 }

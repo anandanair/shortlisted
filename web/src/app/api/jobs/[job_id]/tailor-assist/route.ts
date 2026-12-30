@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
 import { getJobById, getUserProfileByEmail } from "@/lib/supabase/queries";
-import {
-  rewriteResumeItemWithLLM,
-  type InlineRewriteAction,
-  type InlineRewriteTarget,
-} from "@/lib/llm";
+import { loadScoringSettings } from "@/lib/scoring/score-one";
+import { CheckUnavailableError, loadCheckers } from "@/lib/tailoring/fact-check/meaning";
+import { polishItem, type PolishAction, type PolishTarget } from "@/lib/tailoring/polish";
+import { createSupabaseStaticClient } from "@/utils/supabase/server";
 import type { CurationPlan } from "@/types";
+
+interface PolishBody {
+  target?: PolishTarget;
+  action?: PolishAction;
+  customPrompt?: string;
+  curationPlan?: CurationPlan | null;
+}
 
 export async function POST(
   request: Request,
@@ -17,25 +23,16 @@ export async function POST(
       return NextResponse.json({ error: "Job ID is required" }, { status: 400 });
     }
 
-    const body = (await request.json().catch(() => null)) as {
-      targetType?: InlineRewriteTarget;
-      action?: InlineRewriteAction;
-      customPrompt?: string;
-      currentText?: string;
-      currentBullets?: string[];
-      curationPlan?: CurationPlan | null;
-    } | null;
-
-    if (!body?.targetType || !body?.action) {
-      return NextResponse.json(
-        { error: "targetType and action are required" },
-        { status: 400 },
-      );
+    const body = (await request.json().catch(() => null)) as PolishBody | null;
+    const target = body?.target;
+    if (!body?.action || !target || (target.targetType === "summary" ? typeof target.text !== "string" : !Array.isArray(target.bullets))) {
+      return NextResponse.json({ error: "target and action are required" }, { status: 400 });
     }
 
-    const [job, baseResume] = await Promise.all([
+    const [job, baseResume, { dbSettings }] = await Promise.all([
       getJobById(job_id),
       getUserProfileByEmail(),
+      loadScoringSettings(createSupabaseStaticClient()),
     ]);
 
     if (!job) {
@@ -48,23 +45,19 @@ export async function POST(
       );
     }
 
-    const result = await rewriteResumeItemWithLLM({
-      targetType: body.targetType,
-      action: body.action,
-      customPrompt: body.customPrompt,
-      currentText: body.currentText,
-      currentBullets: body.currentBullets,
+    const result = await polishItem(
       baseResume,
-      jobDetails: {
-        job_title: job.job_title,
-        company: job.company,
-        description: job.description || "",
-      },
-      curationPlan: body.curationPlan,
-    });
-
-    return NextResponse.json({ success: true, ...result }, { status: 200 });
+      target,
+      { action: body.action, customPrompt: body.customPrompt },
+      { job_title: job.job_title, company: job.company, description: job.description || "" },
+      body.curationPlan,
+      { checkers: loadCheckers(dbSettings ?? {}) },
+    );
+    return NextResponse.json({ success: true, ...result });
   } catch (error: any) {
+    if (error instanceof CheckUnavailableError) {
+      return NextResponse.json({ error: "The new text couldn't be checked, so nothing was changed. Try again in a few minutes." }, { status: 503 });
+    }
     console.error("Error in tailor-assist:", error);
     return NextResponse.json(
       { error: error?.message || "Failed to rewrite item" },

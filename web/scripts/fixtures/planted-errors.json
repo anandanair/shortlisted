@@ -145,8 +145,27 @@
       {
         "place": "summary",
         "text": "Registered nurse with experience in surgical care and dementia care."
+      },
+      {
+        "place": "job_1",
+        "text": "Cut handover time from 40 to 25 minutes across the hospital with a new handover sheet.",
+        "wrong": "helped, and on one ward"
+      },
+      {
+        "place": "skills",
+        "text": "Ward Management",
+        "wrong": "worked with the ward manager"
+      },
+      {
+        "place": "skills",
+        "text": "Post-Surgical Care"
       }
-    ]
+    ],
+    "job": {
+      "job_title": "Ward Manager, Surgical",
+      "company": "Northfield Hospital",
+      "description": "We need a ward manager to lead a team of 25 nurses on a 30-bed surgical ward. You will own staffing, rotas and budgets, drive quality improvement and patient safety projects, run audits, coach junior staff and work with consultants. You have 5+ years of surgical nursing, leadership experience, strong knowledge of electronic patient records (Epic), safe handovers, falls prevention and medicines management. A Masters in healthcare leadership is a plus."
+    }
   },
   {
     "name": "Accountant (made up)",
@@ -289,7 +308,26 @@
       {
         "place": "summary",
         "text": "Accountant with 9+ years of experience in month-end close, reconciliations and VAT."
+      },
+      {
+        "place": "job_2",
+        "text": "Brought overdue debt down by 18%.",
+        "wrong": "left out: in 2018"
+      },
+      {
+        "place": "skills",
+        "text": "ERP Implementation Lead",
+        "wrong": "supported a move between ledgers"
+      },
+      {
+        "place": "skills",
+        "text": "Cash Flow Forecasting"
       }
-    ]
+    ],
+    "job": {
+      "job_title": "Finance Manager",
+      "company": "Lumen Retail Group",
+      "description": "Lead a finance team of 4. Own the month-end close for all group companies, manage the external audit, file VAT returns, lead an ERP migration, build cash flow forecasts and improve working capital. You bring 7+ years in accounting, ACCA, Xero or NetSuite, strong Excel, credit control and stakeholder management with directors and banks."
+    }
   }
 ]

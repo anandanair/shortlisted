@@ -152,6 +152,7 @@ function ResumeChip({ stage }: { stage: ResumeStage | null }) {
       </span>
     );
   }
+  if (stage === "unchecked") return <span className={`${chip} bg-surface-raised text-muted-foreground`}>Resume not checked yet</span>;
   if (stage === "failed") return <span className={`${chip} bg-warning-soft text-warning-soft-foreground`}>Resume didn&apos;t work</span>;
   return (
     <span className={`${chip} bg-surface-raised text-muted-foreground`} title="It is written the next time Shortlisted looks for jobs, within your daily limit">

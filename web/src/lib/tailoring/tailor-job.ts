@@ -1,11 +1,14 @@
 import crypto from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dailyResumes, remainingToday, startOfTodayIso } from "@/lib/daily-limits";
-import { customizeResumeWithLLM } from "@/lib/llm";
+import { draftResumeWithLLM } from "@/lib/llm";
 import { headlineAfterTailoring } from "@/lib/scoring";
 import { loadBaseResume, loadScoringSettings, scoreTailoredResume } from "@/lib/scoring/score-one";
 import { getActiveResumeStyle, updateJobById } from "@/lib/supabase/queries";
 import type { Job, Resume, TailoringPreferences } from "@/types";
+import { checkDraft, type CheckedResume } from "./check-draft";
+import { deleteDraft, draftKey, loadDraft, saveDraft } from "./drafts";
+import { CheckUnavailableError, loadCheckers } from "./fact-check/meaning";
 
 /** Tailoring a resume for one job, from the button, after "Interested", and in the background. */
 
@@ -16,6 +19,14 @@ export class TailorError extends Error {
   ) {
     super(message);
     this.name = "TailorError";
+  }
+}
+
+/** The resume is written, but no AI could check it. The text is kept, and the next try only checks it. */
+export class NotCheckedError extends TailorError {
+  constructor() {
+    super("Your resume is written, but it couldn't be checked yet. Try again in a few minutes.", 503);
+    this.name = "NotCheckedError";
   }
 }
 
@@ -52,20 +63,31 @@ export async function tailorJob(
     throw new TailorError("Add your resume in Resume Studio first.", 400);
   });
 
-  const tailored = await customizeResumeWithLLM(
-    resume,
-    { job_title: job.job_title, company: job.company, level: job.level ?? undefined, description: job.description || "" },
-    options.preferences
-  );
+  const settings = await loadScoringSettings(supabase);
+  const target = { job_title: job.job_title, company: job.company, level: job.level ?? undefined, description: job.description || "" };
+  const key = draftKey(resume, job, options.preferences);
+  const waiting = await loadDraft(supabase, jobId, key);
+  const draft = waiting ?? (await draftResumeWithLLM(resume, target, options.preferences));
+  let tailored: CheckedResume | null = null;
+  try {
+    tailored = await checkDraft(resume, draft, target, { checkers: loadCheckers(settings.dbSettings ?? {}) });
+  } catch (err) {
+    if (!(err instanceof CheckUnavailableError)) throw err;
+    console.warn(`[Tailoring] ${jobId}: ${err.message}`);
+  }
 
   // Writing takes a minute or more. The user may have changed their mind, or another device was faster.
   if (options.onlyIfWaiting && !waitsForResume(await loadJob(supabase, jobId))) return null;
+  if (!tailored) {
+    if (!waiting) await saveDraft(supabase, jobId, key, draft);
+    throw new NotCheckedError();
+  }
 
   const saved = await saveResume(supabase, tailored, options.regenerate ? job.customized_resume_id : null);
   // Asking for a resume means the user wants the job. By itself it only happens for jobs they liked.
   const updates: Partial<Job> = { customized_resume_id: saved.id, ...(options.onlyIfWaiting ? {} : { is_interested: true }) };
   try {
-    const score = await scoreTailoredResume({ ...(await loadScoringSettings(supabase)), resume: { ...resume, ...tailored } as Resume }, job);
+    const score = await scoreTailoredResume({ ...settings, resume: { ...resume, ...tailored } as Resume }, job);
     updates.resume_score = score;
     updates.resume_score_stage = "custom";
     // What the user wants hasn't changed, so the stored score for that part still counts.
@@ -74,6 +96,8 @@ export async function tailorJob(
     console.warn(`[Tailoring] The new resume for ${jobId} couldn't be scored, so the old score stays:`, (err as Error).message);
   }
   const updated = await updateJobById(jobId, updates, supabase);
+  // Only now: until the job has its resume, the draft is all there is.
+  await deleteDraft(supabase, jobId);
   return { job: updated ?? { ...job, ...updates }, resumeId: saved.id!, resume: saved };
 }
 

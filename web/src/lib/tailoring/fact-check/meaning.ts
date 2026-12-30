@@ -37,18 +37,21 @@ const UNKNOWN: Verdict = { sure: 0, ok: false };
 
 const RULES = `A person's resume was rewritten for a job. Each rewritten line must say only what its source lines say. The source lines are true.
 Fine: other words for the same thing, a shorter version, leaving things out, joining facts from the source lines, a more general word for something in them, naming the line of work the job titles and dates show, and an active verb for work the person clearly did alone.
-Not fine: anything the source lines don't say, such as a new duty, tool, audience, customer, purpose or result; a bigger role ("helped" becoming "led", "used" becoming "designed", work of a team becoming the person's own); a wider scope or more frequency; a number tied to something else; a cause the source doesn't give; or leaving out a word that limits the claim, such as "trial", "assisted" or "for someone else to approve".`;
+Not fine: anything the source lines don't say, such as a new duty, tool, audience, customer, purpose or result; a bigger role ("helped" becoming "led", "used" becoming "designed", work of a team becoming the person's own); a wider scope or more frequency; a number tied to something else; a cause the source doesn't give; or leaving out what limits the claim, such as "trial", "assisted", "for someone else to approve", or which cases a result was measured on.`;
 
 const sourceText = (claim: Claim) => claim.sources.map((s) => `- ${s.text.replace(/\s+/g, " ")}`).join("\n");
 
+const lineText = (claim: Claim) => (claim.itemId === "skills" ? `Has experience with: ${claim.text}` : claim.text.replace(/\s+/g, " "));
+
 const googleQuestion = (claim: Claim): SorterQuestion => ({
   kind: "yesno",
-  ask: `SOURCE LINES:\n${sourceText(claim)}\n\nREWRITTEN LINE:\n${claim.text.replace(/\s+/g, " ")}\n\nDo the source lines say everything the rewritten line says, with nothing added and nothing made bigger?`,
+  ask: `SOURCE LINES:\n${sourceText(claim)}\n\nREWRITTEN LINE:\n${lineText(claim)}\n\nDo the source lines say everything the rewritten line says, with nothing added and nothing made bigger?`,
 });
 
 /**
- * Tested on 2026-12-30 with 60 subtle errors and 58 true lines (`npm run check:tailored -- --planted`):
- * Google caught 60 and rejected 5 true lines, the main AI (DeepSeek V4.1 Flash) caught 59 and rejected 3.
+ * Tested on 2026-12-30 with 65 subtle errors and 58 true lines (`npm run check:tailored -- --planted`):
+ * Google caught 64 and rejected 5 true lines, the main AI (DeepSeek V4.1 Flash) caught 62 and rejected 4.
+ * The misses left out which cases a result was measured on.
  * A few words more or less in the rules move the answers, so change them only with a new test.
  */
 export const CUT_OFFS = { google: 0.6, main: 0.6 };
@@ -78,7 +81,7 @@ export function mainAiChecker({ call = callLLM, model }: { call?: Call; model?: 
       const text = await call({
         modelOverride: model,
         systemPrompt: `You check resumes for claims that aren't true.\n${RULES}\nBe strict: the person sends the resume without reading it. Judge every line by itself, and compare it with its sources word by word.`,
-        prompt: `${claims.map((c, i) => `=== LINE ${i + 1} ===\nSOURCE LINES:\n${sourceText(c)}\nREWRITTEN LINE:\n${c.text.replace(/\s+/g, " ")}`).join("\n\n")}
+        prompt: `${claims.map((c, i) => `=== LINE ${i + 1} ===\nSOURCE LINES:\n${sourceText(c)}\nREWRITTEN LINE:\n${lineText(c)}`).join("\n\n")}
 
 Return valid JSON with one item per line: { "lines": [{ "line": integer, "added": string, "backed": integer }] }
 "added": what the rewritten line says that its source lines don't, in a few words, or "" when there is nothing.

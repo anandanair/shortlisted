@@ -46,6 +46,8 @@ function byLikeness(lines: SourceLine[], text: string): SourceLine[] {
 /** The most lines found by likeness, next to what the AI named. */
 const CLOSEST = 2;
 const CLOSEST_WITHOUT_CITES = 4;
+/** A skill is only a few words, so the line that proves it is harder to find. */
+const CLOSEST_TO_SKILL = 10;
 
 /**
  * The lines the AI named, as far as this piece may use them. Light models name wrong ones or none, so
@@ -56,7 +58,7 @@ export function sourcesFor(item: FactItem, text: string, cites: Cites, ordinary:
   const cited = new Set(citesFor(cites, text));
   const chosen = new Set(allowed.filter((l) => cited.has(l.id)));
   const ranked = byLikeness(allowed, text);
-  const like = chosen.size > 0 ? CLOSEST : CLOSEST_WITHOUT_CITES;
+  const like = item.id === "skills" ? CLOSEST_TO_SKILL : chosen.size > 0 ? CLOSEST : CLOSEST_WITHOUT_CITES;
   const entry = (id: string) => id.split(".")[0];
   const isHeading = (l: SourceLine) => l.kind === "about" && l.id === `${entry(l.id)}.about`;
   for (const line of ranked.filter((l) => !isHeading(l)).slice(0, like)) chosen.add(line);
@@ -96,6 +98,20 @@ export function listClaims(master: Resume | MasterSources, tailored: TailoredCon
     const texts = item.id.includes(".bullets.") ? [item.text] : sentencesOf(item.text);
     return texts.filter((t) => !isVerbatim(item, t)).map((text) => ({ itemId: item.id, text, sources: sourcesFor(item, text, cites, ordinary) }));
   });
+}
+
+/** Skills the master doesn't name in these words, such as "Workflow Automation". */
+export function listSkillClaims(from: MasterSources, skills: string[]): Claim[] {
+  const ordinary = readOrdinaryWords(from.whole.text);
+  const master = ` ${plain(from.whole.text)} `;
+  return skills
+    .filter((s) => plain(s) && !master.includes(` ${plain(s)} `))
+    .map((skill) => {
+      const item: FactItem = { id: "skills", text: skill, where: "Skills", source: from.whole };
+      const sources = sourcesFor(item, skill, {}, ordinary);
+      const list = from.whole.lines.filter((l) => l.id === "me.skills" && !sources.includes(l));
+      return { itemId: "skills", text: skill, sources: [...list, ...sources] };
+    });
 }
 
 /** The bullet of the master a rewritten one comes from. Null when it only used notes. */

@@ -5,9 +5,16 @@ import { createSupabaseStaticClient } from "../src/utils/supabase/server";
 import { withTelemetry, TelemetryContext } from "../src/lib/telemetry";
 import { createStepReporter } from "../src/lib/activity/stepProgress";
 import { loadScoringSettings } from "../src/lib/scoring/score-one";
-import { listWaitingForResume, resumesLeftToday, tailorJob } from "../src/lib/tailoring/tailor-job";
+import { jobsWithDraft } from "../src/lib/tailoring/drafts";
+import { listWaitingForResume, NotCheckedError, resumesLeftToday, tailorJob } from "../src/lib/tailoring/tailor-job";
 
-/** Tailors resumes for jobs the user marked as interested, within the daily limit. */
+/**
+ * Tailors resumes for jobs the user marked as interested, within the daily limit. Resumes that are
+ * written but not checked yet go first, and don't count: they already did.
+ */
+
+/** More than anyone has waiting at once. */
+const ALL_WAITING = 500;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -52,14 +59,17 @@ async function runResumeCustomizer(ctx?: TelemetryContext) {
 
   const { left, perDay } = await resumesLeftToday(supabase);
   const limit = cli.limit ?? left;
-  if (limit === 0 && !cli.jobId) {
+  const waiting = cli.jobId ? [{ job_id: cli.jobId, job_title: cli.jobId, company: "" }] : await listWaitingForResume(supabase, ALL_WAITING);
+  const written = await jobsWithDraft(supabase, waiting.map((j) => j.job_id));
+  const toWrite = waiting.filter((j) => !written.has(j.job_id));
+  const jobs = [...waiting.filter((j) => written.has(j.job_id)), ...(cli.jobId ? toWrite : toWrite.slice(0, limit))];
+  if (jobs.length === 0 && limit === 0) {
     const msg = `Daily tailoring limit of ${perDay} resumes reached. More will be tailored tomorrow.`;
     console.log(msg);
     ctx?.setSummary(msg);
     return;
   }
 
-  const jobs = cli.jobId ? [{ job_id: cli.jobId, job_title: cli.jobId, company: "" }] : await listWaitingForResume(supabase, limit);
   if (jobs.length === 0) {
     const msg = "No job you marked as interested needs a resume.";
     console.log(msg);
@@ -75,6 +85,7 @@ async function runResumeCustomizer(ctx?: TelemetryContext) {
 
   let tailored = 0;
   let failed = 0;
+  let unchecked = 0;
   const reporter = createStepReporter({
     total: jobs.length,
     waitMs: delayMs,
@@ -90,14 +101,20 @@ async function runResumeCustomizer(ctx?: TelemetryContext) {
       if (result) tailored++;
       reporter.finish(result ? "done" : "skipped", result ? { score: result.job.resume_score ?? null, note: "Resume ready" } : { note: "Not needed any more" });
     } catch (err) {
-      failed++;
       console.error(`  ✗ ${(err as Error).message}`);
+      // Not a failure: the next visit only has to check it.
+      if (err instanceof NotCheckedError) {
+        unchecked++;
+        reporter.finish("skipped", { note: "Written, but not checked yet" });
+        continue;
+      }
+      failed++;
       reporter.finish("failed", { note: "Couldn't tailor" });
     }
   }
-  console.log(`Tailored: ${tailored} | Failed: ${failed}`);
+  console.log(`Tailored: ${tailored} | Not checked yet: ${unchecked} | Failed: ${failed}`);
   ctx?.setMetrics({ candidates_found: jobs.length, resumes_tailored: tailored, failed_count: failed, model });
-  ctx?.setSummary(`Tailored ${tailored} of ${jobs.length} resume(s) (AI: ${model}).`);
+  ctx?.setSummary(`Tailored ${tailored} of ${jobs.length} resume(s) (AI: ${model}).${unchecked > 0 ? ` ${unchecked} written, but not checked yet.` : ""}`);
 }
 
 async function main() {

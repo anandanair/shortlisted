@@ -165,9 +165,11 @@ export default function PhoneJobView({
               {isBeingWritten(resumeStage) && <Loader2 className="size-5 shrink-0 animate-spin text-primary" aria-hidden />}
               {isBeingWritten(resumeStage)
                 ? "Writing your resume for this job. It takes about a minute, and you can carry on."
-                : resumeStage === "limit"
-                  ? "Today's resumes are used up. This one is written later."
-                  : "Writing your resume didn't work. Shortlisted tries again later."}
+                : resumeStage === "unchecked"
+                  ? "Your resume is written, but not checked yet. Shortlisted tries again later."
+                  : resumeStage === "limit"
+                    ? "Today's resumes are used up. This one is written later."
+                    : "Writing your resume didn't work. Shortlisted tries again later."}
             </p>
           )}
           <ExplanationNote explanation={explanation} large />

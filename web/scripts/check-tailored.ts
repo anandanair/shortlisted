@@ -1,9 +1,10 @@
 import "./load-env";
 import fs from "fs";
 import path from "path";
-import { addCite, factChecker, listClaims, readMaster, type Cites, type Claim } from "../src/lib/tailoring/fact-check";
+import { checkDraft } from "../src/lib/tailoring/check-draft";
+import { addCite, factChecker, listClaims, listItems, listSkillClaims, readMaster, type Cites, type Claim, type TailoredContent } from "../src/lib/tailoring/fact-check";
 import { loadCheckers, type Verdict } from "../src/lib/tailoring/fact-check/meaning";
-import { customizeResumeWithLLM } from "../src/lib/llm";
+import { draftResumeWithLLM } from "../src/lib/llm";
 import { loadBaseResume, loadScoringSettings } from "../src/lib/scoring/score-one";
 import type { Job, Resume } from "../src/types";
 import { createSupabaseStaticClient } from "../src/utils/supabase/server";
@@ -14,6 +15,8 @@ import { createSupabaseStaticClient } from "../src/utils/supabase/server";
  *   npm run check:tailored -- --saved [--limit 50]   resumes already saved. Free, and changes nothing.
  *   npm run check:tailored -- --job <id>[,<id>] [--model <name>]
  *       tailors these jobs with the AI, without saving anything. Two or three AI calls per job.
+ *   npm run check:tailored -- --samples [--model <name>]     the same for a made-up nurse and accountant.
+ *       Add --lines to see every new line next to the main resume lines behind it.
  *   npm run check:tailored -- --planted [file] [--model <name>]
  *       shows both meaning checkers true and subtly wrong lines, and says what each one gets right.
  *       One AI call per resume in the file for each checker. Without a file: a made-up nurse and accountant.
@@ -40,29 +43,72 @@ async function checkSaved() {
   report(master, (data || []).map((r) => ({ label: `${r.created_at?.slice(0, 10)} ${r.id}`, resume: r as unknown as Resume })));
 }
 
-/** Tailors a few jobs at the same time and checks the results. Nothing is saved. */
+type JobPost = Pick<Job, "job_title" | "company" | "description"> & { level?: string | null };
+
+/** Tailors a few resumes at the same time and checks the results. Nothing is saved. */
+async function tailorAll(work: { master: Resume; job: JobPost }[]) {
+  const model = option("model") || undefined;
+  const { dbSettings } = await loadScoringSettings(createSupabaseStaticClient());
+  const checkers = loadCheckers(dbSettings ?? {}, { model });
+  await Promise.all(
+    work.map(async ({ master, job }) => {
+      const start = Date.now();
+      const label = `${job.job_title} at ${job.company}`;
+      try {
+        const target = { job_title: job.job_title, company: job.company, level: job.level ?? undefined, description: job.description || "" };
+        const draft = await draftResumeWithLLM(master, target, null, { model });
+        const written = Date.now();
+        const resume = await checkDraft(master, draft, target, { checkers, model });
+        const { checked_by, kept } = resume.curation_plan.fact_check!;
+        // In one piece, because the resumes come in at the same time.
+        const times = `written in ${((written - start) / 1000).toFixed(0)} s, checked by ${checked_by} in ${((Date.now() - written) / 1000).toFixed(0)} s`;
+        console.log(
+          [
+            `\n##### ${label}: ${times}`,
+            ...kept.map((k) => `  NOT USED [${k.where}] ${k.text}\n      ${k.reason}. ${k.original ? `Instead: ${k.original}` : "Left out."}`),
+            ...(process.argv.includes("--lines") ? newLines(master, resume, draft.cites) : []),
+          ].join("\n"),
+        );
+        report(master, [{ label, resume: resume as unknown as Resume }]);
+      } catch (err) {
+        console.warn(`\n##### ${label} failed: ${(err as Error).message}`);
+      }
+    }),
+  );
+}
+
+function newLines(master: Resume, resume: TailoredContent, cites: Cites): string[] {
+  const claims = listClaims(master, resume, cites);
+  const count = listItems(master, resume).filter((i) => i.id.includes(".bullets.")).length;
+  return [
+    `  ${claims.length} new lines or sentences, ${count} bullets in all. Skills: ${resume.skills.join(", ")}`,
+    ...claims.map((c) => `  [${c.itemId}] ${c.text}\n${c.sources.filter((l) => !l.id.endsWith(".about")).map((l) => `        ${l.id}: ${l.text}`).join("\n")}`),
+  ];
+}
+
 async function checkJobs(ids: string[]) {
   const supabase = createSupabaseStaticClient();
   const master = await loadBaseResume(supabase);
   const { data, error } = await supabase.from("jobs").select("job_id, job_title, company, level, description").in("job_id", ids);
   if (error) throw new Error(`Could not read the jobs: ${error.message}`);
-  const jobs = (data || []) as Pick<Job, "job_id" | "job_title" | "company" | "level" | "description">[];
+  const jobs = (data || []) as JobPost[];
   if (jobs.length < ids.length) console.warn(`Only ${jobs.length} of ${ids.length} jobs were found.`);
-  const model = option("model") || undefined;
+  // Links that are only for this run, e.g. --done-at project_4=job_4
+  const from = readMaster(master);
+  for (const link of (option("done-at") || "").split(",").filter(Boolean)) {
+    const [project, job] = link.split("=").map((id) => Number(id.split("_")[1]) - 1);
+    const at = from.master.experience[job];
+    const found = master.projects.find((p) => p.name === from.master.projects[project].name);
+    if (found) found.done_at = { company: at.company, job_title: at.job_title };
+  }
+  await tailorAll(jobs.map((job) => ({ master, job })));
+}
 
-  const results = await Promise.allSettled(
-    jobs.map(async (job) => ({
-      label: `${job.job_title} at ${job.company}`,
-      resume: (await customizeResumeWithLLM(
-        master,
-        { job_title: job.job_title, company: job.company, level: job.level ?? undefined, description: job.description || "" },
-        null,
-        { model },
-      )) as unknown as Resume,
-    })),
-  );
-  results.forEach((r, i) => r.status === "rejected" && console.warn(`${jobs[i].job_title} failed: ${(r.reason as Error).message}`));
-  report(master, results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
+const SAMPLES = path.join(__dirname, "fixtures/planted-errors.json");
+
+async function checkSamples() {
+  const sets = JSON.parse(fs.readFileSync(SAMPLES, "utf-8")) as (PlantedSet & { job: JobPost })[];
+  await tailorAll(sets.map(({ master, job }) => ({ master: master!, job })));
 }
 
 function report(master: Resume, resumes: { label: string; resume: Resume }[]) {
@@ -105,6 +151,11 @@ interface PlantedSet {
 function toClaims(master: Resume, cases: PlantedSet["cases"]): Claim[] {
   const from = readMaster(master);
   return cases.map(({ place, text, from: ids }) => {
+    if (place === "skills") {
+      const [claim] = listSkillClaims(from, [text]);
+      if (!claim) throw new Error(`The main resume names this skill, so it isn't checked: ${text}`);
+      return claim;
+    }
     const [kind, number] = place.split("_");
     const index = Number(number) - 1;
     const tailored = {
@@ -123,7 +174,7 @@ function toClaims(master: Resume, cases: PlantedSet["cases"]): Claim[] {
 }
 
 async function checkPlanted(file: string) {
-  const sets = JSON.parse(fs.readFileSync(file || path.join(__dirname, "fixtures/planted-errors.json"), "utf-8")) as PlantedSet[];
+  const sets = JSON.parse(fs.readFileSync(file || SAMPLES, "utf-8")) as PlantedSet[];
   const supabase = createSupabaseStaticClient();
   const { dbSettings } = await loadScoringSettings(supabase);
   const work: { cases: PlantedSet["cases"]; claims: Claim[] }[] = [];
@@ -169,6 +220,7 @@ async function checkPlanted(file: string) {
 }
 
 async function main() {
+  if (process.argv.includes("--samples")) return checkSamples();
   if (option("planted") !== undefined) return checkPlanted(option("planted")!.startsWith("--") ? "" : option("planted")!);
   const ids = (option("job") || "").split(",").map((id) => id.trim()).filter(Boolean);
   if (ids.length > 3) throw new Error("Check at most 3 jobs at a time.");
