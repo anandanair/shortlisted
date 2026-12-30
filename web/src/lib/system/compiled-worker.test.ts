@@ -43,7 +43,7 @@ describe("shouldUseCompiledWorker", () => {
   });
 
   it("always uses the compiled worker when packaged", async () => {
-    vi.stubEnv("SHORTLISTED_PACKAGED", "portable");
+    vi.stubEnv("SHORTLISTED_PACKAGED", "electron");
     const compiled = touch("dist-workers/visit.cjs", 1_000);
     touch("src/app.ts", 9_000);
     const { shouldUseCompiledWorker } = await import("./compiled-worker");

@@ -7,7 +7,6 @@ import { shouldUseCompiledWorker } from "./compiled-worker";
 import {
   getDataDir,
   getPackagedMode,
-  getRuntimeRoot,
   getWebDir,
 } from "@/lib/paths";
 
@@ -23,6 +22,9 @@ export const LINUX_CRON_MARKER = "# Shortlisted-Hourly-Pipeline";
 export const LEGACY_WINDOWS_TASK_NAME = "JobTrack-Hourly-Pipeline";
 export const LEGACY_MACOS_LAUNCHD_LABEL = "com.jobtrack.pipeline";
 export const LEGACY_LINUX_CRON_MARKER = "# JobTrack-Hourly-Pipeline";
+
+/** What the hourly task of a Git or ZIP install runs. The desktop app has its own scheduler. */
+const PIPELINE_COMMAND = "npm run pipeline";
 
 export interface LocalScheduleStatus {
   supported: boolean;
@@ -45,21 +47,14 @@ export function isServerlessEnvironment(): boolean {
 
 export function buildWindowsVbsScript(
   webDir: string,
-  logPath: string,
-  commandLine: string = "npm run pipeline",
-  envVars: Record<string, string> = {}
+  logPath: string
 ): string {
   const escapedLog = logPath.replace(/"/g, '""');
   const escapedWebDir = webDir.replace(/"/g, '""');
-  const envPrefix = Object.entries(envVars)
-    .filter(([, v]) => Boolean(v))
-    .map(([k, v]) => `set ""${k}=${v.replace(/"/g, "")}"" && `)
-    .join("");
-  const cmdExpr = `${envPrefix}${commandLine}`.replace(/"/g, '""');
   return [
     'Set WshShell = CreateObject("WScript.Shell")',
     `WshShell.CurrentDirectory = "${escapedWebDir}"`,
-    `WshShell.Run "cmd /c ${cmdExpr} >> ""${escapedLog}"" 2>&1", 0, False`,
+    `WshShell.Run "cmd /c ${PIPELINE_COMMAND} >> ""${escapedLog}"" 2>&1", 0, False`,
     "",
   ].join("\r\n");
 }
@@ -74,22 +69,12 @@ function escapeXml(value: string): string {
 export function buildMacOsLaunchdPlist(
   webDir: string,
   logPath: string,
-  nodeBinDir?: string,
-  commandLine: string = "npm run pipeline",
-  envVars: Record<string, string> = {}
+  nodeBinDir?: string
 ): string {
   const pathPrefix = nodeBinDir ? `${nodeBinDir}:` : "";
   const escapedCmd = escapeXml(
-    `cd "${webDir}" && ${commandLine} >> "${logPath}" 2>&1`
+    `cd "${webDir}" && ${PIPELINE_COMMAND} >> "${logPath}" 2>&1`
   );
-  const extraEnvXml = Object.entries(envVars)
-    .filter(([, v]) => Boolean(v))
-    .map(
-      ([k, v]) =>
-        `    <key>${escapeXml(k)}</key>\n    <string>${escapeXml(v)}</string>`
-    )
-    .join("\n");
-
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -106,7 +91,7 @@ export function buildMacOsLaunchdPlist(
   <dict>
     <key>PATH</key>
     <string>${pathPrefix}/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-${extraEnvXml ? `${extraEnvXml}\n` : ""}  </dict>
+  </dict>
   <key>StartInterval</key>
   <integer>3600</integer>
   <key>RunAtLoad</key>
@@ -119,15 +104,13 @@ ${extraEnvXml ? `${extraEnvXml}\n` : ""}  </dict>
 export function buildLinuxCronLine(
   webDir: string,
   logPath: string,
-  nodeBinDir?: string,
-  commandLine: string = "npm run pipeline"
+  nodeBinDir?: string
 ): string {
   const pathExport = nodeBinDir ? `PATH="${nodeBinDir}:$PATH" ` : "";
-  return `15 * * * * cd "${webDir}" && ${pathExport}${commandLine} >> "${logPath}" 2>&1 ${LINUX_CRON_MARKER}`;
+  return `15 * * * * cd "${webDir}" && ${pathExport}${PIPELINE_COMMAND} >> "${logPath}" 2>&1 ${LINUX_CRON_MARKER}`;
 }
 
 function getPaths() {
-  const runtimeRoot = getRuntimeRoot();
   const webDir = getWebDir();
   const dataDir = getDataDir();
   const metaDir = getMetaDir(dataDir);
@@ -146,7 +129,6 @@ function getPaths() {
     `${MACOS_LAUNCHD_LABEL}.plist`
   );
   return {
-    runtimeRoot,
     webDir,
     dataDir,
     metaDir,
@@ -175,23 +157,6 @@ function writeElectronTrayEnabled(trayConfigPath: string, enabled: boolean): voi
     JSON.stringify({ enabled, updatedAt: new Date().toISOString() }, null, 2),
     "utf-8"
   );
-}
-
-/** How the hourly task starts the pipeline from this install. */
-function getCommandSpec(p: { runtimeRoot: string; dataDir: string; compiledPipelinePath: string }) {
-  const nodeBinDir = path.dirname(process.execPath);
-  const useCompiled = fs.existsSync(/*turbopackIgnore: true*/ p.compiledPipelinePath);
-  const commandLine = useCompiled
-    ? `"${process.execPath}" "${p.compiledPipelinePath}"`
-    : "npm run pipeline";
-  const packagedEnv: Record<string, string> = useCompiled
-    ? {
-        SHORTLISTED_PACKAGED: getPackagedMode() || "portable",
-        SHORTLISTED_RUNTIME_DIR: p.runtimeRoot,
-        SHORTLISTED_DATA_DIR: p.dataDir,
-      }
-    : {};
-  return { nodeBinDir, commandLine, packagedEnv };
 }
 
 export function getLocalScheduleStatus(): LocalScheduleStatus {
@@ -312,14 +277,11 @@ export function registerLocalSchedule(): {
   }
 
   const {
-    runtimeRoot,
     webDir,
-    dataDir,
     metaDir,
     logPath,
     vbsPath,
     trayConfigPath,
-    compiledPipelinePath,
     plistPath,
   } = getPaths();
   fs.mkdirSync(metaDir, { recursive: true });
@@ -329,16 +291,12 @@ export function registerLocalSchedule(): {
     return { success: true, status: getLocalScheduleStatus() };
   }
 
-  const { nodeBinDir, commandLine, packagedEnv } = getCommandSpec({
-    runtimeRoot,
-    dataDir,
-    compiledPipelinePath,
-  });
+  const nodeBinDir = path.dirname(process.execPath);
 
   if (process.platform === "win32") {
     fs.writeFileSync(
       vbsPath,
-      buildWindowsVbsScript(webDir, logPath, commandLine, packagedEnv),
+      buildWindowsVbsScript(webDir, logPath),
       "utf-8"
     );
     const taskRun = `wscript.exe "${vbsPath}"`;
@@ -376,7 +334,7 @@ export function registerLocalSchedule(): {
     fs.mkdirSync(path.dirname(plistPath), { recursive: true });
     fs.writeFileSync(
       plistPath,
-      buildMacOsLaunchdPlist(webDir, logPath, nodeBinDir, commandLine, packagedEnv),
+      buildMacOsLaunchdPlist(webDir, logPath, nodeBinDir),
       "utf-8"
     );
     spawnSync("launchctl", ["unload", "-w", plistPath], { stdio: "ignore" });
@@ -405,7 +363,7 @@ export function registerLocalSchedule(): {
             .split(/\r?\n/)
             .filter((line) => line.trim() && !line.includes(LINUX_CRON_MARKER))
         : [];
-    existingLines.push(buildLinuxCronLine(webDir, logPath, nodeBinDir, commandLine));
+    existingLines.push(buildLinuxCronLine(webDir, logPath, nodeBinDir));
     const writeRes = spawnSync("crontab", ["-"], {
       input: existingLines.join("\n") + "\n",
       encoding: "utf-8",
@@ -583,10 +541,10 @@ export function isLocalScheduleCurrent(): boolean | null {
   if (!status.supported || !status.installed) return null;
   const paths = getPaths();
   const { webDir, logPath, vbsPath, plistPath } = paths;
-  const { nodeBinDir, commandLine, packagedEnv } = getCommandSpec(paths);
+  const nodeBinDir = path.dirname(process.execPath);
 
   if (process.platform === "win32") {
-    const expected = buildWindowsVbsScript(webDir, logPath, commandLine, packagedEnv);
+    const expected = buildWindowsVbsScript(webDir, logPath);
     if (readText(vbsPath) !== expected) return false;
     const xml = spawnSync("schtasks", ["/Query", "/TN", WINDOWS_TASK_NAME, "/XML"], {
       encoding: "utf-8",
@@ -596,11 +554,11 @@ export function isLocalScheduleCurrent(): boolean | null {
     return decodeXml(xml.stdout || "").toLowerCase().includes(vbsPath.toLowerCase());
   }
   if (process.platform === "darwin") {
-    return readText(plistPath) === buildMacOsLaunchdPlist(webDir, logPath, nodeBinDir, commandLine, packagedEnv);
+    return readText(plistPath) === buildMacOsLaunchdPlist(webDir, logPath, nodeBinDir);
   }
   if (process.platform === "linux") {
     const list = spawnSync("crontab", ["-l"], { encoding: "utf-8" });
-    const expected = buildLinuxCronLine(webDir, logPath, nodeBinDir, commandLine);
+    const expected = buildLinuxCronLine(webDir, logPath, nodeBinDir);
     return (list.stdout || "").split(/\r?\n/).some((line) => line === expected);
   }
   return null;

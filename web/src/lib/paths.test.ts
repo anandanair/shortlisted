@@ -8,7 +8,6 @@ import {
   getDefaultAppDataDir,
   getLegacyAppDataDir,
   getPackagedMode,
-  getRuntimeRoot,
   isPackagedRuntime,
   migrateLegacyEnvIfNeeded,
 } from "./paths";
@@ -37,29 +36,13 @@ afterEach(() => {
 });
 
 describe("paths & packaged runtime resolution", () => {
-  it("defaults to unpackaged dev mode when markers are absent", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "jt-paths-dev-"));
-    try {
-      expect(getPackagedMode(tmp)).toBeNull();
-      expect(isPackagedRuntime(tmp)).toBe(false);
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
-  });
-
-  it.each([".shortlisted-portable", ".jobtrack-portable"])("detects portable mode from the %s marker", (marker) => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sl-paths-port-"));
-    try {
-      fs.writeFileSync(path.join(tmp, marker), '{"version":"1.0.0"}', "utf-8");
-      process.env.SHORTLISTED_RUNTIME_DIR = tmp;
-
-      expect(getRuntimeRoot()).toBe(tmp);
-      expect(getPackagedMode()).toBe("portable");
-      expect(isPackagedRuntime()).toBe(true);
-      expect(getDataDir()).toBe(getDefaultAppDataDir());
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
+  it("is packaged only when the desktop app says so", () => {
+    expect(getPackagedMode()).toBeNull();
+    expect(isPackagedRuntime()).toBe(false);
+    process.env.SHORTLISTED_PACKAGED = "electron";
+    expect(getPackagedMode()).toBe("electron");
+    expect(isPackagedRuntime()).toBe(true);
+    expect(getDataDir()).toBe(getDefaultAppDataDir());
   });
 
   it("names the app data folder Shortlisted, and the pre-rename one JobTrack", () => {
@@ -73,9 +56,9 @@ describe("paths & packaged runtime resolution", () => {
   it("still reads the pre-rename JOBTRACK_* variables", () => {
     const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), "sl-legacy-env-"));
     try {
-      process.env.JOBTRACK_PACKAGED = "portable";
+      process.env.JOBTRACK_PACKAGED = "electron";
       process.env.JOBTRACK_DATA_DIR = tmpData;
-      expect(getPackagedMode()).toBe("portable");
+      expect(getPackagedMode()).toBe("electron");
       expect(getDataDir()).toBe(path.resolve(tmpData));
 
       process.env.SHORTLISTED_DATA_DIR = path.join(tmpData, "new");
@@ -113,7 +96,7 @@ describe("paths & packaged runtime resolution", () => {
         "utf-8"
       );
 
-      process.env.SHORTLISTED_PACKAGED = "portable";
+      process.env.SHORTLISTED_PACKAGED = "electron";
       process.env.SHORTLISTED_DATA_DIR = dataDir;
       process.env.SHORTLISTED_RUNTIME_DIR = path.join(tmpRoot, "legacy");
 

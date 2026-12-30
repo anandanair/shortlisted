@@ -10,7 +10,7 @@ const fontBytesCache = new Map<string, Buffer>();
  * Resolves `web/public/fonts` reliably across:
  * - `next dev` / `next start` with cwd = `web/`
  * - CLI workers / vitest with cwd = repo root
- * - Packaged Electron / portable standalone builds
+ * - Packaged Electron builds
  */
 function findFontsRoot(): string | null {
   if (fontDirCache.resolved) return fontDirCache.dir;

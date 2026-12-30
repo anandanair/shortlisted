@@ -1,7 +1,7 @@
 /**
  * Development only: replaces this checkout's local database with a copy of the installed app's.
  *
- *   npm run dev:pull-data                     # from the installed desktop (or portable) app
+ *   npm run dev:pull-data                     # from the installed desktop app
  *   npm run dev:pull-data -- --from <folder>  # from another data folder
  *
  * One way: the installed app is only asked for a backup, the same one Settings → Data downloads.
@@ -27,12 +27,12 @@ import { getLocalAppVersion } from "../src/lib/system/releases";
 const DESKTOP_DATA_FOLDER = "shortlisted-desktop";
 
 function installedDataDirs(): string[] {
-  const portable = getDefaultAppDataDir();
+  const named = getDefaultAppDataDir();
   const appData =
     process.platform === "linux"
       ? process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config")
-      : path.dirname(portable);
-  return [path.join(appData, DESKTOP_DATA_FOLDER), portable];
+      : path.dirname(named);
+  return [path.join(appData, DESKTOP_DATA_FOLDER), named];
 }
 
 async function findRunningHost(dirs: string[]): Promise<{ dir: string; info: HostInfo } | null> {

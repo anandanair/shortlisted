@@ -35,7 +35,7 @@ declare global {
 export interface AppUpdateStatusResponse {
   currentVersion: string;
   buildVersion?: string | null;
-  installMode: "git" | "archive" | "vercel" | "portable" | "electron";
+  installMode: "git" | "archive" | "vercel" | "electron";
   hasGit: boolean;
   gitDirty: boolean;
   automationMode?: string | null;
