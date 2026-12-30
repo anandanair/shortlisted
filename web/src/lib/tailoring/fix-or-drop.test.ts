@@ -114,7 +114,7 @@ describe("taking out what is wrong", () => {
     );
     expect(resume.experience[0]).toMatchObject({ bullets: ["Trained 12 new staff."], description: "Trained 12 new staff." });
     expect(dropped).toEqual([
-      { where: "Acme", text: "Resolved 85% of tickets.", reason: "85% isn't under Acme on your main resume, but under Beta" },
+      { where: "Acme", text: "Resolved 85% of tickets.", reason: "85% isn't under Acme on your main resume" },
       { where: "Acme", text: "Ran Kubernetes.", reason: "Kubernetes isn't on your main resume" },
     ]);
   });

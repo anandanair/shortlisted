@@ -22,12 +22,13 @@ import {
   checkFacts,
   closestBullets,
   isWork,
+  jobRef,
   keepKnownSkills,
   listItems,
   totalWorkYears,
 } from "@/lib/tailoring/fact-check";
 
-export { containsTermWithBoundary, parseFuzzyYear, serializeBaseResumeText };
+export { containsTermWithBoundary, jobRef, parseFuzzyYear, serializeBaseResumeText };
 
 export type TailoredResumePayload = Omit<
   Resume,
@@ -306,9 +307,6 @@ function detectTenureStackFusion(
 
 /** Bullets for a restored entry when the plan doesn't say how many. */
 const DEFAULT_BULLETS = 3;
-
-/** The id each job gets in the writer's prompt, so its bullets come back to the right job. */
-export const jobRef = (index: number) => `job_${index + 1}`;
 
 /**
  * Finds the AI's version of each job. Never by position alone and never the same one twice:

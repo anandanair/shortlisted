@@ -1,7 +1,10 @@
 import "./load-env";
-import { factChecker } from "../src/lib/tailoring/fact-check";
+import fs from "fs";
+import path from "path";
+import { addCite, factChecker, listClaims, readMaster, type Cites, type Claim } from "../src/lib/tailoring/fact-check";
+import { loadCheckers, type Verdict } from "../src/lib/tailoring/fact-check/meaning";
 import { customizeResumeWithLLM } from "../src/lib/llm";
-import { loadBaseResume } from "../src/lib/scoring/score-one";
+import { loadBaseResume, loadScoringSettings } from "../src/lib/scoring/score-one";
 import type { Job, Resume } from "../src/types";
 import { createSupabaseStaticClient } from "../src/utils/supabase/server";
 
@@ -11,6 +14,9 @@ import { createSupabaseStaticClient } from "../src/utils/supabase/server";
  *   npm run check:tailored -- --saved [--limit 50]   resumes already saved. Free, and changes nothing.
  *   npm run check:tailored -- --job <id>[,<id>] [--model <name>]
  *       tailors these jobs with the AI, without saving anything. Two or three AI calls per job.
+ *   npm run check:tailored -- --planted [file] [--model <name>]
+ *       shows both meaning checkers true and subtly wrong lines, and says what each one gets right.
+ *       One AI call per resume in the file for each checker. Without a file: a made-up nurse and accountant.
  */
 
 function option(name: string): string | undefined {
@@ -87,7 +93,83 @@ function report(master: Resume, resumes: { label: string; resume: Resume }[]) {
   if (total.withoutSource) console.log(`${total.withoutSource} pieces belong to a job or project that isn't on the main resume, so they weren't checked.`);
 }
 
+interface PlantedSet {
+  name: string;
+  /** Left out: the main resume in the database. */
+  master?: Resume;
+  /** Extra "done at" links, e.g. { "project_4": "job_4" }. */
+  doneAt?: Record<string, string>;
+  cases: { place: string; text: string; from?: string[]; /** What is wrong with it. Left out: the line is true. */ wrong?: string }[];
+}
+
+function toClaims(master: Resume, cases: PlantedSet["cases"]): Claim[] {
+  const from = readMaster(master);
+  return cases.map(({ place, text, from: ids }) => {
+    const [kind, number] = place.split("_");
+    const index = Number(number) - 1;
+    const tailored = {
+      summary: kind === "summary" ? text : "",
+      skills: [],
+      experience: kind === "job" ? [{ ...from.master.experience[index], bullets: [text], description: null }] : [],
+      projects: kind === "project" ? [{ ...from.master.projects[index], bullets: [text], description: null }] : [],
+      custom_sections: [],
+    };
+    const cites: Cites = {};
+    addCite(cites, text, ids);
+    const [claim] = listClaims(from, tailored, cites);
+    if (!claim) throw new Error(`No claim to check in: ${text}`);
+    return { ...claim, text };
+  });
+}
+
+async function checkPlanted(file: string) {
+  const sets = JSON.parse(fs.readFileSync(file || path.join(__dirname, "fixtures/planted-errors.json"), "utf-8")) as PlantedSet[];
+  const supabase = createSupabaseStaticClient();
+  const { dbSettings } = await loadScoringSettings(supabase);
+  const work: { cases: PlantedSet["cases"]; claims: Claim[] }[] = [];
+  for (const set of sets) {
+    const saved = set.master ?? (await loadBaseResume(supabase));
+    const master = structuredClone(saved);
+    for (const [project, job] of Object.entries(set.doneAt ?? {})) {
+      const at = readMaster(saved).master.experience[Number(job.split("_")[1]) - 1];
+      const name = readMaster(saved).master.projects[Number(project.split("_")[1]) - 1].name;
+      for (const p of master.projects) if (p.name === name) p.done_at = { company: at.company, job_title: at.job_title };
+    }
+    work.push({ cases: set.cases, claims: toClaims(master, set.cases) });
+  }
+
+  // Both at the same time, each going through the resumes one by one.
+  const results = await Promise.allSettled(
+    loadCheckers(dbSettings ?? {}, { model: option("model") || undefined }).map(async (checker) => {
+      const start = Date.now();
+      const rows: { set: string; text: string; wrong?: string; verdict: Verdict }[] = [];
+      for (const [i, { cases, claims }] of work.entries()) {
+        const verdicts = await checker.check(claims);
+        cases.forEach((c, j) => rows.push({ set: sets[i].name, ...c, verdict: verdicts[j] }));
+      }
+      return { id: checker.id, seconds: (Date.now() - start) / 1000, rows };
+    }),
+  );
+  for (const result of results) {
+    if (result.status === "rejected") {
+      console.log(`\nA checker didn't work: ${(result.reason as Error).message}`);
+      continue;
+    }
+    const { id, seconds, rows } = result.value;
+    const wrong = rows.filter((r) => r.wrong);
+    const right = rows.filter((r) => !r.wrong);
+    console.log(`\n=== ${id}: ${work.length} calls, ${seconds.toFixed(1)} seconds`);
+    console.log(`Errors caught: ${wrong.filter((r) => !r.verdict.ok).length} of ${wrong.length}. True lines rejected: ${right.filter((r) => !r.verdict.ok).length} of ${right.length}.`);
+    for (const r of rows.filter((row) => Boolean(row.wrong) === row.verdict.ok)) {
+      console.log(`  ${r.wrong ? "MISSED  " : "REJECTED"} ${r.verdict.sure.toFixed(2)} [${r.set}] ${r.text}${r.wrong ? ` (${r.wrong})` : r.verdict.added ? ` (it says: ${r.verdict.added})` : ""}`);
+    }
+    const at = (cut: number) => `${cut}: ${wrong.filter((r) => r.verdict.sure < cut).length}/${right.filter((r) => r.verdict.sure < cut).length}`;
+    console.log(`By cut-off (caught/rejected): ${[0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95].map(at).join("  ")}`);
+  }
+}
+
 async function main() {
+  if (option("planted") !== undefined) return checkPlanted(option("planted")!.startsWith("--") ? "" : option("planted")!);
   const ids = (option("job") || "").split(",").map((id) => id.trim()).filter(Boolean);
   if (ids.length > 3) throw new Error("Check at most 3 jobs at a time.");
   if (ids.length) return checkJobs(ids);

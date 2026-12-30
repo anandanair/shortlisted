@@ -1,11 +1,13 @@
 import type { Resume } from "@/types";
-import { listItems, masterEntries, wholeMaster, type FactItem, type MasterEntry, type TailoredContent } from "./items";
+import { containsTermWithBoundary } from "@/lib/tailoring/resume-text";
+import { listItems, type FactItem, type TailoredContent } from "./items";
 import { isNameSupported, isOrdinary, isSkillSupported, readNames, readNameSource, readOrdinaryWords, wordStems, type NameSource } from "./names";
 import { isNumberSupported, readNumbers, readSourceNumbers, type NumberFact } from "./numbers";
+import { readMaster, shortNames, type MasterEntry } from "./sources";
 
 /**
  * Checks a tailored resume against the master with code only: every number and every named tool must
- * be in the same job or project on the master. It can't judge meaning ("helped" becoming "led").
+ * be in the same job on the master, or in a project done there. It can't judge meaning ("helped" becoming "led").
  */
 
 export interface FactProblem {
@@ -50,8 +52,8 @@ export function checkFacts(master: Resume, tailored: TailoredContent): FactCheck
 
 /** Reads the master once, for checking several versions against it. */
 export function factChecker(master: Resume): (tailored: TailoredContent) => FactCheck {
-  const entries = masterEntries(master);
-  const whole = wholeMaster(master);
+  const from = readMaster(master);
+  const { whole } = from;
   const ordinary = readOrdinaryWords(whole.text);
   const cache = new Map<string, ReadSource>();
   const readOnce = (entry: MasterEntry) => {
@@ -59,11 +61,14 @@ export function factChecker(master: Resume): (tailored: TailoredContent) => Fact
     cache.set(entry.text, found);
     return found;
   };
-  const elsewhere = (item: FactItem, supported: (s: ReadSource) => boolean) =>
-    entries.find((e) => e.label !== item.where && supported(readOnce(e)))?.label;
+  /** Where a name does belong. Projects the text itself names go first. */
+  const elsewhere = (item: FactItem, supported: (s: ReadSource) => boolean) => {
+    const others = [...from.projects, ...from.jobs, ...from.custom.flat()].filter((e) => e.label !== item.where && supported(readOnce(e)));
+    return (others.find((e) => shortNames(e.label).some((n) => containsTermWithBoundary(item.text, n))) ?? others[0])?.label;
+  };
 
   return (tailored) => {
-    const items = listItems(master, tailored);
+    const items = listItems(from, tailored);
     const problems: FactProblem[] = [];
     for (const item of items) {
       if (!item.source) continue;
@@ -73,7 +78,8 @@ export function factChecker(master: Resume): (tailored: TailoredContent) => Fact
       const report = (kind: FactProblem["kind"], value: string, supported: (s: ReadSource) => boolean) => {
         if (supported(source) || seen.has(value.toLowerCase())) return;
         seen.add(value.toLowerCase());
-        const foundIn = elsewhere(item, supported);
+        // A "30" is in many places, so naming one would only confuse.
+        const foundIn = kind === "name" ? elsewhere(item, supported) : undefined;
         problems.push({ itemId: item.id, where: item.where, text: item.text, kind, value, ...(foundIn ? { foundIn } : {}) });
       };
       for (const n of readNumbers(text)) report("number", n.raw, (s) => isNumberSupported(n, s.numbers, s.workYears));
@@ -92,7 +98,7 @@ export function factChecker(master: Resume): (tailored: TailoredContent) => Fact
 
 /** Skills the master mentions, in any form. */
 export function keepKnownSkills(master: Resume, skills: string[]): string[] {
-  const names = read(wholeMaster(master)).names;
+  const names = read(readMaster(master).whole).names;
   return skills.filter((s) => isSkillSupported(s, names));
 }
 
@@ -107,5 +113,9 @@ export function closestBullets(bullets: string[], like: string, limit: number): 
   return best.sort((a, b) => a.i - b.i).map((b) => b.text);
 }
 
-export { changeItems, isWork, listItems, totalWorkYears } from "./items";
+export { addCite, isSameText, listClaims, originalOf } from "./claims";
+export type { Claim, Cites } from "./claims";
+export { changeItems, listItems } from "./items";
 export type { FactItem, TailoredContent } from "./items";
+export { isWork, jobRef, projectJob, readMaster, sentencesOf, totalWorkYears } from "./sources";
+export type { MasterSources, SourceLine } from "./sources";

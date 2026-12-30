@@ -51,6 +51,8 @@ const IMPLIES: [string, string][] = [
   ...["postgresql", "mysql", "mssql", "sqlite", "plsql", "tsql"].map((s) => [s, "sql"] as [string, string]),
   ...["ec2", "s3", "rds", "lambda", "dynamodb", "cloudwatch", "ecs", "eks", "sqs", "sns"].map((s) => [s, "aws"] as [string, string]),
   ["nextjs", "react"],
+  ["llm", "ai"],
+  ["genai", "ai"],
   ["eks", "kubernetes"],
   ["gke", "kubernetes"],
   ["aks", "kubernetes"],

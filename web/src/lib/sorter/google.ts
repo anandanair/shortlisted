@@ -48,16 +48,19 @@ function sendWith(apiKey: string): SendDecision {
 /** The limits count for the whole Google project, so everything in this process shares them. */
 const sharedPacer = new Pacer(GOOGLE_PACE);
 
-export function googleSorter(
+export interface GoogleOptions {
+  send?: SendDecision;
+  pacer?: Pacer;
+  clock?: Clock;
+  tryAgain?: boolean;
+}
+
+/** Asks about one text. An answer that can't be read is null; when nothing can be asked it throws a SorterError. */
+export function askGoogle(
   apiKey: string,
-  {
-    send = sendWith(apiKey),
-    pacer = sharedPacer,
-    clock = realClock,
-    tryAgain = true,
-  }: { send?: SendDecision; pacer?: Pacer; clock?: Clock; tryAgain?: boolean } = {}
-): Sorter {
-  async function ask(input: string, questions: SorterQuestions): Promise<Record<string, SorterAnswer | null>> {
+  { send = sendWith(apiKey), pacer = sharedPacer, clock = realClock, tryAgain = true }: GoogleOptions = {}
+) {
+  return async function ask(input: string, questions: SorterQuestions): Promise<Record<string, SorterAnswer | null>> {
     const request: Request = {
       model: MODEL,
       input,
@@ -92,6 +95,10 @@ export function googleSorter(
       return Object.fromEntries(Object.entries(questions).map(([key, question]) => [key, fromGoogle(question, answers[key])]));
     }
   }
+}
+
+export function googleSorter(apiKey: string, options: GoogleOptions = {}): Sorter {
+  const ask = askGoogle(apiKey, options);
 
   /** One yes/no question about each card, many cards per request. */
   const rate = <C extends { id: string }>(input: string, cards: C[], question: (card: C) => SorterQuestion) =>

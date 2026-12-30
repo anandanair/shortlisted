@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Resume } from "@/types";
 import { checkFacts, type TailoredContent } from "./index";
-import { totalWorkYears } from "./items";
+import { totalWorkYears } from "./sources";
 
 const software = {
   name: "Jordan Lee",
@@ -82,7 +82,7 @@ const summary = (master: Resume, text: string) => checkFacts(master, { ...empty,
 describe("facts that aren't on the master", () => {
   it.each([
     ["a made-up number", software, "Cut response time by 60%.", ["60%"]],
-    ["a number from another job", software, "Resolved 85% of tickets.", ["85% (Beta)"]],
+    ["a number from another job", software, "Resolved 85% of tickets.", ["85%"]],
     ["a percentage that was a count", software, "Improved uptime by 6%.", ["6%"]],
     ["a count that was a percentage", software, "Supported 40 people.", ["40"]],
     ["an amount that grew", software, "Saved $2.1M a year.", ["$2.1M"]],

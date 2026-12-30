@@ -309,6 +309,8 @@ export interface Project {
   context_notes?: string | null;      // Internal AI-only notes (omitted from PDF)
   hidden?: boolean;                   // Omit from rendered PDF & AI text without deleting
   pinned?: boolean;                   // Priority item on Master Resume guaranteed in tailored variants
+  /** The job it was done at, so that job's bullets may use its facts. Missing: worked out (projectJob). Null: no job. */
+  done_at?: Pick<Experience, "company" | "job_title"> | null;
 }
 
 export interface Certification {

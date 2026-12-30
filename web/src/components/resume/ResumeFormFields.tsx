@@ -59,6 +59,7 @@ import {
 } from "@/lib/resume-sections";
 
 import { AppSelect } from "@/components/ui/app-select";
+import { projectJob } from "@/lib/tailoring/fact-check/sources";
 import { Checkbox } from "@/components/ui/checkbox";
 export type InlineAiAssistAction =
   | "shorten"
@@ -218,6 +219,9 @@ function InlineAiPolishBar({
   );
 }
 
+const NO_JOB = "none";
+const jobKey = ({ company, job_title }: Experience) => ({ company, job_title });
+
 export function ResumeFormFields({
   formData,
   updateField,
@@ -241,6 +245,28 @@ export function ResumeFormFields({
   const visibleBodyOrder = sectionOrder.filter(
     (key) => !hiddenSections.has(key),
   );
+
+  const jobOptionOf = (job: Experience | null) => (job ? String(formData.experience.indexOf(job)) : NO_JOB);
+  const jobOptions = [
+    { value: NO_JOB, label: "No job" },
+    ...(formData.experience || []).flatMap((e, i) =>
+      e.company || e.job_title
+        ? [{ value: String(i), label: e.company || e.job_title, description: e.company ? e.job_title : undefined }]
+        : [],
+    ),
+  ];
+  /** Projects done at a job stay linked to it when it gets another title or company name. */
+  const renameJob = (index: number, change: Partial<Pick<Experience, "company" | "job_title">>) => {
+    const before = formData.experience[index];
+    (formData.projects || []).forEach((p, i) => {
+      if (p.done_at && projectJob(formData.experience, p) === before) {
+        updateNestedField<Project>("projects", i, "done_at", { ...jobKey(before), ...change });
+      }
+    });
+    for (const [field, value] of Object.entries(change)) {
+      updateNestedField<Experience>("experience", index, field as keyof Experience, value);
+    }
+  };
 
   // Default: EVERYTHING collapsed
   const [sectionsExpanded, setSectionsExpanded] = useState<
@@ -811,28 +837,14 @@ export function ResumeFormFields({
                       id={`exp-title-${i}`}
                       value={exp.job_title || ""}
                       placeholder="e.g. Lead Full-Stack Engineer"
-                      onChange={(e) =>
-                        updateNestedField<Experience>(
-                          "experience",
-                          i,
-                          "job_title",
-                          e.target.value,
-                        )
-                      }
+                      onChange={(e) => renameJob(i, { job_title: e.target.value })}
                     />
                     <FormField
                       label="Company / Organization"
                       id={`exp-company-${i}`}
                       value={exp.company || ""}
                       placeholder="e.g. Acme Corporation"
-                      onChange={(e) =>
-                        updateNestedField<Experience>(
-                          "experience",
-                          i,
-                          "company",
-                          e.target.value,
-                        )
-                      }
+                      onChange={(e) => renameJob(i, { company: e.target.value })}
                     />
                   </div>
 
@@ -1381,6 +1393,31 @@ export function ResumeFormFields({
                         )
                       }
                     />
+                    {editorMode === "master" && jobOptions.length > 1 && (
+                      <div>
+                        <label
+                          htmlFor={`proj-job-${i}`}
+                          className="block text-xs font-medium text-muted-foreground mb-1.5"
+                          title="That job's bullets may then use what this project says"
+                        >
+                          Done at
+                        </label>
+                        <AppSelect
+                          id={`proj-job-${i}`}
+                          value={jobOptionOf(projectJob(formData.experience, proj))}
+                          onValueChange={(value) =>
+                            updateNestedField<Project>(
+                              "projects",
+                              i,
+                              "done_at",
+                              value === NO_JOB ? null : jobKey(formData.experience[Number(value)]),
+                            )
+                          }
+                          options={jobOptions}
+                          className="w-full"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <TagListEditor

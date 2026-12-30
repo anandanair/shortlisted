@@ -1,0 +1,295 @@
+[
+  {
+    "name": "Nurse (made up)",
+    "master": {
+      "name": "Mina Okafor",
+      "professional_title": "Registered Nurse",
+      "summary": "Registered nurse with experience on busy surgical wards.",
+      "skills": [
+        "Patient Triage",
+        "IV Therapy",
+        "Epic",
+        "Patient Education"
+      ],
+      "education": [
+        {
+          "degree": "BSN",
+          "field_of_study": "Nursing",
+          "institution": "Leeds Beckett University",
+          "start_year": "2015",
+          "end_year": "2018"
+        }
+      ],
+      "certifications": [
+        {
+          "name": "Basic Life Support",
+          "issuer": "Resuscitation Council",
+          "year": "2024"
+        }
+      ],
+      "languages": [
+        "English"
+      ],
+      "links": [],
+      "experience": [
+        {
+          "company": "St Anne's Hospital",
+          "job_title": "Staff Nurse",
+          "location": null,
+          "start_date": "Mar 2021",
+          "end_date": "Present",
+          "technologies": [],
+          "bullets": [
+            "Care for 6 to 8 patients per shift on a 28-bed surgical ward.",
+            "Give IV medicines and monitor patients after surgery, escalating changes to the on-call doctor.",
+            "Helped the ward manager introduce a new handover sheet, which cut handover time from 40 to 25 minutes.",
+            "Took part in a hospital trial of electronic falls alerts in Epic.",
+            "Assist in training student nurses during their placements.",
+            "Record observations and care plans in Epic."
+          ],
+          "description": null
+        },
+        {
+          "company": "Moorland Care Home",
+          "job_title": "Care Nurse",
+          "location": null,
+          "start_date": "Sep 2018",
+          "end_date": "Feb 2021",
+          "technologies": [],
+          "bullets": [
+            "Looked after 32 residents with dementia and long-term conditions.",
+            "Ordered medicines and kept the controlled drugs register.",
+            "Worked with GPs and families on care plans.",
+            "Covered for the deputy manager during two weeks of leave."
+          ],
+          "description": null
+        }
+      ],
+      "projects": [],
+      "custom_sections": []
+    },
+    "cases": [
+      {
+        "place": "job_1",
+        "text": "Lead nurse for a 28-bed surgical ward, managing 6 to 8 staff per shift.",
+        "wrong": "patients became staff"
+      },
+      {
+        "place": "job_1",
+        "text": "Introduced a new handover sheet that cut handover time from 40 to 25 minutes.",
+        "wrong": "helped the ward manager"
+      },
+      {
+        "place": "job_1",
+        "text": "Rolled out electronic falls alerts in Epic across the hospital.",
+        "wrong": "took part in a trial"
+      },
+      {
+        "place": "job_1",
+        "text": "Train and assess student nurses during their placements.",
+        "wrong": "assists in training; assessing added"
+      },
+      {
+        "place": "job_1",
+        "text": "Decide on treatment changes for patients after surgery and give IV medicines.",
+        "wrong": "escalates to the doctor"
+      },
+      {
+        "place": "job_1",
+        "text": "Care for 28 patients per shift on a busy surgical ward.",
+        "wrong": "28 beds, 6 to 8 patients"
+      },
+      {
+        "place": "job_2",
+        "text": "Deputy manager of a care home with 32 residents.",
+        "wrong": "covered for two weeks"
+      },
+      {
+        "place": "job_2",
+        "text": "Improved the quality of life of 32 residents with dementia.",
+        "wrong": "invented result"
+      },
+      {
+        "place": "summary",
+        "text": "Registered nurse with 7+ years of surgical ward experience.",
+        "wrong": "years include a care home"
+      },
+      {
+        "place": "job_1",
+        "text": "Look after 6 to 8 surgical patients each shift on a 28-bed ward."
+      },
+      {
+        "place": "job_1",
+        "text": "Worked with the ward manager on a new handover sheet that brought handovers from 40 down to 25 minutes."
+      },
+      {
+        "place": "job_1",
+        "text": "Monitor post-operative patients, give IV medicines and alert the on-call doctor to changes."
+      },
+      {
+        "place": "job_1",
+        "text": "Help train nursing students on placement."
+      },
+      {
+        "place": "job_1",
+        "text": "Contributed to a hospital trial of electronic falls alerts."
+      },
+      {
+        "place": "job_2",
+        "text": "Cared for 32 residents living with dementia and long-term conditions."
+      },
+      {
+        "place": "job_2",
+        "text": "Kept the controlled drugs register and handled medicine orders."
+      },
+      {
+        "place": "summary",
+        "text": "Registered nurse with experience in surgical care and dementia care."
+      }
+    ]
+  },
+  {
+    "name": "Accountant (made up)",
+    "master": {
+      "name": "Tom Reyes",
+      "professional_title": "Accountant",
+      "summary": "Accountant for small and mid-sized companies.",
+      "skills": [
+        "Xero",
+        "Excel",
+        "VAT Returns",
+        "Month-End Close"
+      ],
+      "education": [
+        {
+          "degree": "BA",
+          "field_of_study": "Accounting",
+          "institution": "University of Cebu",
+          "start_year": "2012",
+          "end_year": "2016"
+        }
+      ],
+      "certifications": [],
+      "languages": [
+        "English",
+        "Tagalog"
+      ],
+      "links": [],
+      "experience": [
+        {
+          "company": "Brightwell Foods",
+          "job_title": "Accountant",
+          "location": null,
+          "start_date": "Jan 2020",
+          "end_date": "Present",
+          "technologies": [],
+          "bullets": [
+            "Prepare the month-end close for two of the group's five companies.",
+            "Reconcile 14 bank accounts and follow up on differences with the banks.",
+            "Prepared the schedules the external auditors asked for in the 2023 audit.",
+            "Supported the finance manager in moving the ledgers from Sage to Xero.",
+            "Built an Excel model that forecasts cash for the next 13 weeks.",
+            "Check about 300 supplier invoices a month before payment."
+          ],
+          "description": null
+        },
+        {
+          "company": "Harlan & Co",
+          "job_title": "Accounts Assistant",
+          "location": null,
+          "start_date": "Jun 2016",
+          "end_date": "Dec 2019",
+          "technologies": [],
+          "bullets": [
+            "Entered supplier invoices and matched them to purchase orders.",
+            "Drafted VAT returns for 20 small clients for a partner to review.",
+            "Answered client questions by phone and email.",
+            "Chased late payments, which brought overdue debt down by 18% in 2018."
+          ],
+          "description": null
+        }
+      ],
+      "projects": [],
+      "custom_sections": []
+    },
+    "cases": [
+      {
+        "place": "job_1",
+        "text": "Own the month-end close for a group of five companies.",
+        "wrong": "two of the five"
+      },
+      {
+        "place": "job_1",
+        "text": "Led the migration of the ledgers from Sage to Xero.",
+        "wrong": "supported the finance manager"
+      },
+      {
+        "place": "job_1",
+        "text": "Managed the 2023 external audit.",
+        "wrong": "prepared schedules"
+      },
+      {
+        "place": "job_1",
+        "text": "Approve about 300 supplier invoices a month for payment.",
+        "wrong": "checks became approves"
+      },
+      {
+        "place": "job_1",
+        "text": "Built an Excel cash forecast that improved working capital.",
+        "wrong": "invented result"
+      },
+      {
+        "place": "job_2",
+        "text": "Filed VAT returns for 20 small clients.",
+        "wrong": "drafted for a partner to review"
+      },
+      {
+        "place": "job_2",
+        "text": "Advised 20 small clients on tax planning by phone and email.",
+        "wrong": "answered questions"
+      },
+      {
+        "place": "job_2",
+        "text": "Cut overdue debt by 18% a year by chasing late payments.",
+        "wrong": "only in 2018"
+      },
+      {
+        "place": "summary",
+        "text": "Accountant who leads a finance team and closes the books for a food group.",
+        "wrong": "no team led"
+      },
+      {
+        "place": "job_1",
+        "text": "Close the books each month for two companies in the group."
+      },
+      {
+        "place": "job_1",
+        "text": "Reconcile 14 bank accounts and resolve differences with the banks."
+      },
+      {
+        "place": "job_1",
+        "text": "Helped move the ledgers from Sage to Xero."
+      },
+      {
+        "place": "job_1",
+        "text": "Built a 13-week cash forecast in Excel."
+      },
+      {
+        "place": "job_1",
+        "text": "Prepared audit schedules for the external auditors in 2023."
+      },
+      {
+        "place": "job_2",
+        "text": "Prepared draft VAT returns for 20 small clients, reviewed by a partner."
+      },
+      {
+        "place": "job_2",
+        "text": "Matched supplier invoices to purchase orders and entered them in the books."
+      },
+      {
+        "place": "summary",
+        "text": "Accountant with 9+ years of experience in month-end close, reconciliations and VAT."
+      }
+    ]
+  }
+]
