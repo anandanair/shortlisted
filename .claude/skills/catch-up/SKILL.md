@@ -14,7 +14,7 @@ On GitHub in a cloud session, use the session's GitHub tools or `gh api`; `gh is
 Read the open issues, their labels and newest comments, and the open pull requests. Then say in at most 6 lines:
 
 - how many questions wait for an answer
-- what is ready to test (`to-test`), and whether the limit of 3 features is reached
+- what is ready to try (`to-test`), what only needs a merge (`merge-only`), and whether the limit of 3 features is reached
 - what is being built, and what comes next
 - anything that went wrong: a run that was cut off, failing checks, an issue that keeps coming back
 
@@ -33,7 +33,7 @@ Take the issues labelled `question`, the ones that hold up the most work first. 
 
 ## 3. After testing
 
-When they tried the test build, ask for each `to-test` issue whether it works.
+When they tried the test build, ask for each `to-test` issue whether it works. Leave out `merge-only` ones: give their links together.
 
 - **It works:** give the link to the pull request, in the order to merge. They merge it themselves.
 - **It doesn't:** ask what they saw, write it into the issue, and set the label to `ready`.
