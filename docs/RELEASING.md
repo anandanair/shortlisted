@@ -6,7 +6,7 @@ Changes are merged to `main` at any time and reach users once a week, on a fixed
 
 1. **Work on a branch.** Add a notes fragment if users can notice the change ([how](../release-notes/README.md)).
 2. **Try it** in the checkout, with a [copy of your app's data](DEVELOPMENT.md#working-next-to-an-installed-app).
-3. **Merge it to `main`** when CI is green. This releases nothing. It only updates the release PR, `chore(release): vX.Y.Z`.
+3. **Merge it to `main`** when CI is green. `main` only accepts pull requests. This releases nothing. It only updates the release PR, `chore(release): vX.Y.Z`.
 4. **Try it in your installed app** if it only shows there, or if you want it before the release: [`npm run test-build`](DEVELOPMENT.md#trying-a-change-in-your-installed-app-windows). `npm run test-build:undo` puts the official version back.
 5. **Merge the release PR** on release day.
 
@@ -26,6 +26,7 @@ No release PR means there is nothing for users to get. Skip that week.
 - [ ] Check that the [latest release](https://github.com/anandanair/shortlisted/releases/latest) is the new version and its notes read well.
 - [ ] Update your installed app from inside the app, like a user would. **Settings → Finding Jobs → App updates** should show the new version, without "test build".
 - [ ] Let one search finish in the updated app.
+- [ ] Merge the small pull request `chore(release-notes): file notes for vX.Y.Z`. Without it, these notes show up again in the next release.
 
 ### If the release stays a draft
 
