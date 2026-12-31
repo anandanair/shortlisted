@@ -1,9 +1,9 @@
 import { enabledDirections, type SearchPlan } from "@/lib/plan/types";
 import { emptyResult, finishWord, storePage } from "@/lib/queue/find";
 import { parseDefinition, type ListDefinition, type SiteDefinition } from "./definition";
+import type { DefinedSiteId } from "./definitions";
 import type { ListCheck } from "./health";
 import { readList, type ListPage } from "./reader";
-import type { DefinedSiteId } from "./definitions";
 import { notToday, type JobSource } from "./source";
 
 interface FeedList {
@@ -93,9 +93,9 @@ export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
     /** The text comes with the list, so there is no page to open. */
     read: async () => ({ kind: "failed", reason: `${definition.name} sent no text` }),
 
-    /** The first page of the first list. */
+    /** The first page of its first list that isn't about one tag. */
     async test() {
-      const [list] = definition.lists;
+      const list = definition.lists.find((l) => !l.maxTags) ?? definition.lists[0];
       return (await checkedList(definition, { list: { ...list, maxPages: 1 } }, async () => false)).check;
     },
   };

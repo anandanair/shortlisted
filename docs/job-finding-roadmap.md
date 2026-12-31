@@ -135,10 +135,10 @@ Phase 2 is built on `feat/search-plan` in its own worktree with its own data fol
 
 > Decisions and steps, agreed 2026-12-31: [phase-3-job-sources.md](phase-3-job-sources.md). It wins where the list below says something else.
 
-- [ ] `JobSource` interface (search, detail, a fixed result shape, unknown values empty), with today's sources moved behind it (S1)
-- [ ] A generic reader for source definitions: JSON and RSS. `JobPosting` structured data and CSS selectors moved to Phase 4
-- [ ] Add Arbeitnow as a definition, and turn RemoteOK into one (We Work Remotely is left out for now)
-- [ ] Source health: flag a source that suddenly returns nothing or broken data, with one probe before calling it broken (S5)
+- [x] `JobSource` interface (search, detail, a fixed result shape, unknown values empty), with today's sources moved behind it (S1)
+- [x] A generic reader for source definitions: JSON and RSS. `JobPosting` structured data and CSS selectors moved to Phase 4
+- [x] Add Arbeitnow as a definition, and turn RemoteOK into one (We Work Remotely is left out for now)
+- [x] Source health: flag a source that suddenly returns nothing or broken data, with one probe before calling it broken (S5)
 
 **Done when:** adding a new readable board means adding a definition, not writing code.
 
