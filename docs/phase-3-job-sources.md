@@ -20,7 +20,7 @@ A run takes the first step that isn't ticked. Tick a step in the same commit tha
 - 7. We Work Remotely: left out for now, nothing to do
 - [x] 8. Noticing broken sites
 - [x] 9. Broken sites in the Report
-- [ ] 10. Finish and open the pull request
+- [x] 10. Finish and open the pull request
 
 ### Questions
 
@@ -28,13 +28,14 @@ None. A run that meets a decision this plan doesn't cover writes it here, with i
 
 ### Run in progress
 
-2026-12-31T01:55Z
+None.
 
 ### Run log
 
 One line per run: date, steps finished, anything odd.
 
 - 2026-12-31: plan and samples written.
+- 2026-12-31: steps 1 to 6 and 8 to 10 finished, draft pull request #68 opened. Choices the plan left open are listed there. No real job site was asked.
 
 ---
 
