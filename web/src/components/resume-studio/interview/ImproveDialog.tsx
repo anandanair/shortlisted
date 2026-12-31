@@ -16,7 +16,7 @@ import { isWorthKeeping, stageOf, withAnswer } from "@/lib/resume-interview/inte
 import { LIMITS, MAX_QUESTIONS, type ResumeInterview, type Wanted } from "@/lib/resume-interview/types";
 import type { Resume } from "@/types";
 import { DraftReview } from "./DraftReview";
-import { goOn, putInterview, removeInterview, useInterviews } from "./store";
+import { goOn, justAsked, putInterview, removeInterview, useInterviews } from "./store";
 
 const THINKING: Record<Wanted, string[]> = {
   ask: ["Reading what you wrote…", "Picking the next question…"],
@@ -40,8 +40,11 @@ export function ImproveDialog({
   const { interviews, busy, failed } = useInterviews();
   const interview = interviews.find((i) => i.id === id);
   const index = interview ? findEntry(resume, interview.entry) : -1;
+  const leave = () => {
+    if (!interview || !justAsked(interview.id)) onClose();
+  };
   return (
-    <AppDialog open={Boolean(interview) && index >= 0} onOpenChange={(open) => !open && onClose()} size="lg">
+    <AppDialog open={Boolean(interview) && index >= 0} onOpenChange={(open) => !open && leave()} size="lg">
       {interview && index >= 0 && (
         <Steps
           interview={interview}
@@ -50,6 +53,7 @@ export function ImproveDialog({
           busy={busy[interview.id] ?? null}
           failed={failed[interview.id] ?? null}
           onAccept={onAccept}
+          onLeave={leave}
           onClose={onClose}
         />
       )}
@@ -64,6 +68,7 @@ function Steps({
   busy,
   failed,
   onAccept,
+  onLeave,
   onClose,
 }: {
   interview: ResumeInterview;
@@ -72,6 +77,8 @@ function Steps({
   busy: Wanted | null;
   failed: string | null;
   onAccept: (resume: Resume) => void;
+  /** Closes it, unless this is the second press of a double click. */
+  onLeave: () => void;
   onClose: () => void;
 }) {
   const confirm = useConfirm();
@@ -96,6 +103,7 @@ function Steps({
   const go = (next: ResumeInterview, wanted: Wanted) => goOn(next, resume, wanted);
 
   const throwAway = async () => {
+    if (justAsked(interview.id)) return;
     const ok = await confirm({
       title: "Throw this away?",
       description: "Your answers and the draft are deleted. Your resume stays as it is.",
@@ -145,7 +153,7 @@ function Steps({
     return frame(
       busy === "draft" ? "Writing the draft" : "Improve with AI",
       talk(<Thinking key={busy} lines={THINKING[busy]} />),
-      <button type="button" className={quietButton} onClick={onClose}>
+      <button type="button" className={quietButton} onClick={onLeave}>
         Close, and go on later
       </button>
     );

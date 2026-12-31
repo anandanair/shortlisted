@@ -82,6 +82,16 @@ export function removeInterview(id: string) {
   set({ interviews: interviews.filter((i) => i.id !== id), busy: without(busy, id), failed: without(failed, id) });
 }
 
+/** As long as a slow double click takes. */
+const DOUBLE_CLICK_MS = 600;
+let asked: { id: string; at: number } | undefined;
+
+/**
+ * Whether the AI was asked only a moment ago. The dialog changes size then, so the second press of
+ * a double click lands next to it, or on another button.
+ */
+export const justAsked = (id: string): boolean => asked?.id === id && Date.now() - asked.at < DOUBLE_CLICK_MS;
+
 async function ask(body: unknown): Promise<InterviewReply> {
   let res: Response;
   try {
@@ -105,6 +115,7 @@ export async function goOn(interview: ResumeInterview, resume: Resume, wanted: W
   const index = findEntry(resume, entry);
   const request = buildRequest(resume, index, interview, wanted);
   if (!request) return null;
+  asked = { id, at: Date.now() };
   set({ busy: { ...read().busy, [id]: wanted }, failed: without(read().failed, id) });
   let problem: string | null = null;
   try {
