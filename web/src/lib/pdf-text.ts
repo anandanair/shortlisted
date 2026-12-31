@@ -4,6 +4,8 @@ import { pdfFontPrefix, registerPdfFontFamily } from "@/lib/pdf-fonts";
 
 /** The parts of PDFKit's current font that say which characters it has. */
 interface OpenedFont {
+  /** Height of the tallest letters above the line, per 1000 of the font size. */
+  ascender: number;
   font: {
     /** Bundled font files (fontkit). */
     hasGlyphForCodePoint?: (codePoint: number) => boolean;
@@ -21,10 +23,14 @@ const FALLBACK_FONTS: Record<ResumeFontMeta["category"], ResumeFontMeta["id"][]>
 
 const PICTOGRAPH = /^[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\p{Co}]$/u;
 
+/** The bullet symbols a design can have that some fonts lack. "•" and "–" are in all of them. */
+const RARE_BULLET = /^[▪▸] /;
+
 /** Joins split accents and swaps invisible or special spacing characters for plain ones. */
 export function normalizePdfText(text: string): string {
   return text
     .normalize("NFC")
+    .replace(/\p{Cs}/gu, "") // half an emoji, left by text that was cut off
     .replace(/[\u200B-\u200F\u2060\uFE00-\uFE0F\uFEFF\u20E3]/g, "")
     .replace(/[\u2000-\u200A\u202F\u205F\u3000]/g, " ")
     .replace(/[\u2010\u2011]/g, "-");
@@ -59,6 +65,17 @@ function categoryOf(fontName: string): ResumeFontMeta["category"] {
   return fontName.startsWith("Courier") ? "mono" : "sans";
 }
 
+/** PDFKit takes the options as the last argument, after an optional position. */
+function optionsOf(args: unknown[]): PDFKit.Mixins.TextOptions {
+  const last = args[args.length - 1];
+  return last && typeof last === "object" ? last : {};
+}
+
+function withOptions(args: unknown[], extra: PDFKit.Mixins.TextOptions & { baseline?: number }): unknown[] {
+  const position = args.filter((arg) => typeof arg === "number");
+  return [...position, { ...optionsOf(args), ...extra }];
+}
+
 /**
  * Makes the document print each text in a font that has its characters: the chosen font when it
  * can, else the bundled font that has the most of them. PDFKit itself prints unrelated symbols
@@ -74,9 +91,11 @@ export function installPdfTextFallback(doc: PDFKit.PDFDocument): Set<string> {
   };
   let current = "Helvetica";
 
+  const openedFont = () => (doc as unknown as { _font: OpenedFont })._font;
+
   const missingIn = (fontName: string, text: string): Set<string> => {
     original.font(fontName);
-    const { font } = (doc as unknown as { _font: OpenedFont })._font;
+    const { font } = openedFont();
     const missing = new Set<string>();
     for (const char of text) {
       const code = char.codePointAt(0)!;
@@ -123,17 +142,41 @@ export function installPdfTextFallback(doc: PDFKit.PDFDocument): Set<string> {
     }
   };
 
+  const drawText = (raw: unknown, args: unknown[]) => {
+    const size = (doc as unknown as { _fontSize: number })._fontSize;
+    original.font(current);
+    // Fonts differ in height: keep the letters on the line where the chosen font has them.
+    const baseline = (-openedFont().ascender / 1000) * size;
+    const chosen = current;
+    return withFittingFont(raw, (text) =>
+      original.text(text, ...(current === chosen ? args : withOptions(args, { baseline }))),
+    );
+  };
+
+  /** True when only the bullet symbol in front needs another font, not the text after it. */
+  const hasRareBullet = (text: string) =>
+    RARE_BULLET.test(text) && missingIn(current, text.slice(0, 1)).size > 0;
+
   Object.assign(doc, {
     font(src: unknown, ...rest: unknown[]) {
       if (typeof src === "string") current = src;
       return original.font(src, ...rest);
     },
-    text: (text: unknown, ...rest: unknown[]) =>
-      withFittingFont(text, (t) => original.text(t, ...rest)),
+    text(raw: unknown, ...rest: unknown[]) {
+      const text = String(raw ?? "");
+      if (!hasRareBullet(text)) return drawText(text, rest);
+      drawText(text.slice(0, 2), withOptions(rest, { continued: true }));
+      const { continued = false } = optionsOf(rest);
+      return drawText(text.slice(2), [{ continued }]);
+    },
     widthOfString: (text: unknown, ...rest: unknown[]) =>
       withFittingFont(text, (t) => original.widthOfString(t, ...rest)),
-    heightOfString: (text: unknown, ...rest: unknown[]) =>
-      withFittingFont(text, (t) => original.heightOfString(t, ...rest)),
+    heightOfString(raw: unknown, ...rest: unknown[]) {
+      const text = String(raw ?? "");
+      return withFittingFont(hasRareBullet(text) ? `•${text.slice(1)}` : text, (t) =>
+        original.heightOfString(t, ...rest),
+      );
+    },
   });
 
   return unprintable;
