@@ -1,3 +1,4 @@
+import type { SiteId } from "@/lib/scraper/sources/registry";
 // Define basic types (you can refine these later based on your actual table structure)
 export interface Job {
   job_id: string;
@@ -494,6 +495,8 @@ export interface DashboardStats {
   careersFutureJobsCount: number;
   remoteOkJobsCount: number;
   atsJobsCount: number;
+  /** Job sites the database function doesn't count, by id. */
+  otherSiteCounts?: Partial<Record<SiteId, number>>;
   appliedTodayCount: number;
 }
 

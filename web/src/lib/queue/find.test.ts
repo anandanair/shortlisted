@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserHttpClient } from "@/lib/impit-client";
+import type { TermRuns } from "@/lib/plan/rotation";
 import { loadTermRuns } from "@/lib/plan/term-runs";
 import { sanitizePlan } from "@/lib/plan/validate";
 import { withLinkedInPause } from "@/lib/scraper/linkedin-pause";
@@ -208,6 +211,27 @@ it("RemoteOK: reads the newest jobs and the plan's tags, with their text", async
     { listing_id: "remoteok_1", search_words: ["medical"], direction: "ward", has_text: true },
     { listing_id: "remoteok_3", search_words: ["health"], direction: "ward", has_text: true },
   ]);
+});
+
+it("Arbeitnow: queues the newest jobs with their text, up to a page without anything new", async () => {
+  const urls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    urls.push(url);
+    return new Response(readFileSync(path.join(__dirname, "../scraper/sources/samples/arbeitnow.json")));
+  });
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-31T00:00:00Z"));
+  const site = JOB_SOURCES.arbeitnow;
+  const due = (runs: TermRuns) => site.due({ plan, runs, dayStart: 1_000, quick: false });
+  expect(due(new Map())).toEqual(["newest"]);
+  expect(due(new Map([["newest", 2_000]]))).toEqual([]);
+  expect(await site.find(context(), ["newest"])).toMatchObject({ shown: 6, added: 3, inQueue: 3, finished: ["newest"], unfinished: [] });
+  expect(urls).toHaveLength(2);
+  expect(await rows()).toMatchObject([
+    { listing_id: "arbeitnow_buchhalter-100003", source: "arbeitnow", search_words: [], direction: null, has_text: true },
+    { listing_id: "arbeitnow_office-manager-london-100002" },
+    { listing_id: "arbeitnow_pflegefachkraft-berlin-100001" },
+  ]);
+  expect((await loadTermRuns(supabase, "arbeitnow"))?.has("newest")).toBe(true);
 });
 
 it("company pages: queues every job without its text", async () => {

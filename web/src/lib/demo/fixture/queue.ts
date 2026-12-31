@@ -1,4 +1,4 @@
-import { PLAN_SOURCES, type PlanSourceId } from "@/lib/plan/types";
+import type { PlanSourceId } from "@/lib/plan/types";
 import { countsLine } from "@/lib/queue/progress";
 import { siteOf } from "@/lib/queue/sites";
 import type { QueueRow, QueueSource } from "@/lib/queue/types";
@@ -6,6 +6,7 @@ import { siteOfSource } from "@/lib/scraper/sources/registry";
 import { FIRST_RUN_SITE_LABELS } from "@/lib/setup/firstRunProgress";
 import { demoUuid, seededRandom, type DemoClock } from "./clock";
 import { directionOf, type DemoJobRow } from "./jobs";
+import { DEMO_PLAN } from "./persona";
 
 /**
  * Two weeks of the demo's job queue: every job on the list or in Maybe, and the ones that were left
@@ -158,7 +159,7 @@ export function buildVisits(clock: DemoClock, queue: Record<string, unknown>[]) 
         .filter((r) => within(r.claimed_at) && (r.status === "good" || r.status === "maybe"))
         .sort((a, b) => String(b.claimed_at).localeCompare(String(a.claimed_at)))
         .map((r) => ({ id: r.listing_id, title: r.title, company: r.company, state: "done", score: r.score, note: r.status === "maybe" ? `Maybe: ${r.reason}` : null }));
-      const sites = PLAN_SOURCES.map((id) => ({ id, label: FIRST_RUN_SITE_LABELS[id], state: "done", found: count(id).found, searchesLeft: 0, pagesLeft: 0, summary: countsLine(count(id)) }));
+      const sites = DEMO_PLAN.sources.map(({ id }) => ({ id, label: FIRST_RUN_SITE_LABELS[id], state: "done", found: count(id).found, searchesLeft: 0, pagesLeft: 0, summary: countsLine(count(id)) }));
       return {
         hoursAgo: (clock.now.getTime() - Date.parse(at)) / HOUR_MS,
         seconds,

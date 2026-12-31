@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { definitionProblems, type SiteDefinition } from "./definition";
@@ -22,6 +22,11 @@ async function read(definition: SiteDefinition, body: string): Promise<ScrapedJo
 it.each(DEFINED_SITES)("%s has a good description, under its own id", (id) => {
   expect(definitionProblems(DEFINITIONS[id])).toEqual([]);
   expect(DEFINITIONS[id].id).toBe(id);
+});
+
+it("lists every description in the folder", () => {
+  const files = readdirSync(path.join(__dirname, "definitions")).filter((name) => name.endsWith(".json"));
+  expect(files.sort()).toEqual(DEFINED_SITES.map((id) => `${id}.json`).sort());
 });
 
 it("refuses a description under another site's name", () => {

@@ -1,3 +1,4 @@
+import { countriesOf } from "./countries";
 import { SITE_IDS, type SiteId } from "@/lib/scraper/sources/registry";
 
 /**
@@ -138,4 +139,4 @@ export const NO_VISA_NEEDED = "No visa needed";
 export const NEEDS_VISA = "Need a visa sponsor";
 
 export const isSingaporePlan = (plan: Pick<SearchPlan, "locations">): boolean =>
-  Boolean(plan.locations[0]?.name.toLowerCase().includes("singapore"));
+  countriesOf(plan.locations[0]?.name).includes("SG");

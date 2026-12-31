@@ -18,6 +18,10 @@ interface SiteInfo {
   offReason?: string;
   /** What is searched for: the plan's search words, its tags or its companies, or nothing (only the newest jobs). */
   searchedBy: "words" | "tags" | "companies" | "nothing";
+  /** Country codes it has jobs in. None means everywhere. Elsewhere the site is hidden. */
+  countries: readonly string[];
+  /** Only has remote jobs. */
+  remoteOnly?: boolean;
   /** Only searched in the user's own place. The other sites list jobs from everywhere. */
   byPlace: boolean;
   /** What `job_queue.source` and `jobs.provider` say for its jobs. Never change one. */
@@ -37,6 +41,7 @@ const SEARCHED = [
     name: "LinkedIn",
     reason: "The largest choice of jobs in most places",
     searchedBy: "words",
+    countries: [],
     byPlace: true,
     sources: [{ id: "linkedin", name: "LinkedIn" }],
     jobPage: "https://www.linkedin.com/jobs/view/{id}",
@@ -47,6 +52,7 @@ const SEARCHED = [
     names: { stats: "CareersFuture" },
     reason: "Singapore's national job site",
     searchedBy: "words",
+    countries: ["SG"],
     byPlace: true,
     sources: [{ id: "careers_future", name: "MyCareersFuture" }],
     jobPage: "https://www.mycareersfuture.gov.sg/job/{id}",
@@ -61,6 +67,7 @@ const COMPANY_PAGES = [
     reason: "Jobs straight from companies you follow",
     offReason: "Add companies you'd like to work for to use this",
     searchedBy: "companies",
+    countries: [],
     byPlace: false,
     sources: [
       { id: "greenhouse", name: "Greenhouse" },
@@ -76,13 +83,15 @@ export type Site = Omit<SiteInfo, "id" | "sources"> & { id: SiteId; sources: rea
 
 /** A site that is described as data. */
 function described(id: DefinedSiteId): Site {
-  const { name, reason, offReason, lists, job, idPrefix } = DEFINITIONS[id];
+  const { name, reason, offReason, lists, job, idPrefix, covers } = DEFINITIONS[id];
   return {
     id,
     name,
     reason,
     offReason,
     searchedBy: lists.some((list) => list.maxTags) ? "tags" : "nothing",
+    countries: covers.countries,
+    remoteOnly: covers.remoteOnly,
     byPlace: false,
     sources: [{ id, name }],
     jobPage: job.url?.default,
