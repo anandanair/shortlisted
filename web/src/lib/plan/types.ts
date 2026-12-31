@@ -1,3 +1,5 @@
+import { SITE_IDS, type SiteId } from "@/lib/scraper/sources/registry";
+
 /**
  * The search plan: what the user wants and how to look for it, as structured values.
  * Everyone has the same fields; the values come from their own words and resume.
@@ -14,8 +16,8 @@ export type JobType = (typeof JOB_TYPES)[number];
 export const PLAN_SENIORITIES = ["junior", "mid", "senior", "lead", "manager"] as const;
 export type PlanSeniority = (typeof PLAN_SENIORITIES)[number];
 
-export const PLAN_SOURCES = ["linkedin", "careers_future", "remote_ok", "ats"] as const;
-export type PlanSourceId = (typeof PLAN_SOURCES)[number];
+export const PLAN_SOURCES = SITE_IDS;
+export type PlanSourceId = SiteId;
 
 export type DirectionPriority = "main" | "fine";
 

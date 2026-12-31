@@ -1,3 +1,4 @@
+import { perSite } from "@/lib/scraper/sources/registry";
 import type { JobType, PlanOrigin, PlanSeniority, PlanSourceId, WorkMode } from "./types";
 
 /** The plan's values in the words people see. */
@@ -18,12 +19,7 @@ export const SENIORITY_LABELS: Record<PlanSeniority, string> = {
   manager: "Manager",
 };
 
-export const SOURCE_NAMES: Record<PlanSourceId, string> = {
-  linkedin: "LinkedIn",
-  careers_future: "MyCareersFuture",
-  remote_ok: "RemoteOK",
-  ats: "Company career pages",
-};
+export const SOURCE_NAMES: Record<PlanSourceId, string> = perSite((site) => site.name);
 
 export const ORIGIN_LABELS: Record<PlanOrigin, string> = {
   upgrade: "Made from your old settings",

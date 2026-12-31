@@ -1,7 +1,8 @@
-import type { PlanSourceId } from "@/lib/plan/types";
+import { PLAN_SOURCES, type PlanSourceId } from "@/lib/plan/types";
 import { countsLine } from "@/lib/queue/progress";
 import { siteOf } from "@/lib/queue/sites";
 import type { QueueRow, QueueSource } from "@/lib/queue/types";
+import { siteOfSource } from "@/lib/scraper/sources/registry";
 import { FIRST_RUN_SITE_LABELS } from "@/lib/setup/firstRunProgress";
 import { demoUuid, seededRandom, type DemoClock } from "./clock";
 import { directionOf, type DemoJobRow } from "./jobs";
@@ -58,7 +59,7 @@ export function buildQueue(clock: DemoClock, jobs: DemoJobRow[]): Record<string,
     const found = Date.parse(row.found_at);
     const read = row.status !== "waiting";
     const direction = directionOf(row.title);
-    const words = (row.source === "remote_ok" ? direction.remoteTags : direction.terms).map((word) => word.toLowerCase());
+    const words = (siteOfSource(row.source)?.searchedBy === "tags" ? direction.remoteTags : direction.terms).map((word) => word.toLowerCase());
     const byWord = siteOf(row.source) !== "ats";
     const claimedAt = read ? new Date(Math.min(now, found + (2 + rand() * 20) * 60_000)).toISOString() : null;
     rows.push({
@@ -127,7 +128,6 @@ export function buildQueue(clock: DemoClock, jobs: DemoJobRow[]): Record<string,
   return rows;
 }
 
-const SITES: PlanSourceId[] = ["linkedin", "careers_future", "remote_ok", "ats"];
 /** Said on one day, so the demo shows what a problem looks like. */
 const SLOW_DAY = 3;
 const SLOWED_DOWN = "LinkedIn asked us to slow down, so we stopped there early. The jobs waiting there are read next time.";
@@ -158,7 +158,7 @@ export function buildVisits(clock: DemoClock, queue: Record<string, unknown>[]) 
         .filter((r) => within(r.claimed_at) && (r.status === "good" || r.status === "maybe"))
         .sort((a, b) => String(b.claimed_at).localeCompare(String(a.claimed_at)))
         .map((r) => ({ id: r.listing_id, title: r.title, company: r.company, state: "done", score: r.score, note: r.status === "maybe" ? `Maybe: ${r.reason}` : null }));
-      const sites = SITES.map((id) => ({ id, label: FIRST_RUN_SITE_LABELS[id], state: "done", found: count(id).found, searchesLeft: 0, pagesLeft: 0, summary: countsLine(count(id)) }));
+      const sites = PLAN_SOURCES.map((id) => ({ id, label: FIRST_RUN_SITE_LABELS[id], state: "done", found: count(id).found, searchesLeft: 0, pagesLeft: 0, summary: countsLine(count(id)) }));
       return {
         hoursAgo: (clock.now.getTime() - Date.parse(at)) / HOUR_MS,
         seconds,

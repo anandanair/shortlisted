@@ -1,5 +1,6 @@
 import type { ApplicationOutcome, ApplicationStep, JobLikeCheck, JobLimitCheck, ScoreBreakdown, StatusHistoryEntry } from "@/types";
 import { planLimits } from "@/lib/scoring/limits";
+import type { QueueSource } from "@/lib/queue/types";
 import type { DemoClock } from "./clock";
 import { seededRandom } from "./clock";
 import { companyBySlug, type DemoCompany } from "./companies";
@@ -8,7 +9,7 @@ import { DEMO_PLAN } from "./persona";
 /** A jobs row as the demo seeds it (column names match the jobs table). */
 export type DemoJobRow = Record<string, unknown> & { job_id: string; company: string; job_title: string };
 
-type Provider = "linkedin" | "careers_future" | "remote_ok" | "greenhouse" | "lever" | "ashby";
+type Provider = QueueSource;
 
 interface JobSpec {
   id: string;

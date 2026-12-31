@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Archive, FileClock, Inbox, Star, ThumbsUp } from "lucide-react";
+import { siteName, SITES, type SiteId } from "@/lib/scraper/sources/registry";
 import type { DashboardStats } from "@/types";
 import { card, cardHint, cardTitle, sectionLabel } from "./ui";
 
@@ -17,12 +18,13 @@ export default function JobPipelineCard({ stats, matchesCount, maybeCount, inter
     { label: "Interested", value: interestedCount, href: "/jobs/interested", icon: ThumbsUp, tone: "bg-success-soft text-success" },
   ];
 
-  const sources = [
-    { label: "LinkedIn", value: stats.linkedInJobsCount, dot: "bg-info" },
-    { label: "MyCareersFuture", value: stats.careersFutureJobsCount, dot: "bg-teal" },
-    { label: "RemoteOK", value: stats.remoteOkJobsCount ?? 0, dot: "bg-purple" },
-    { label: "Company sites", value: stats.atsJobsCount ?? 0, dot: "bg-orange" },
-  ];
+  const counts: Record<SiteId, { value: number; dot: string }> = {
+    linkedin: { value: stats.linkedInJobsCount, dot: "bg-info" },
+    careers_future: { value: stats.careersFutureJobsCount, dot: "bg-teal" },
+    remote_ok: { value: stats.remoteOkJobsCount ?? 0, dot: "bg-purple" },
+    ats: { value: stats.atsJobsCount ?? 0, dot: "bg-orange" },
+  };
+  const sources = SITES.map((site) => ({ label: siteName(site, "counts"), ...counts[site.id] }));
   const sourceTotal = sources.reduce((n, s) => n + s.value, 0);
 
   return (

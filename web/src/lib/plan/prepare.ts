@@ -1,12 +1,10 @@
+import { perSite } from "@/lib/scraper/sources/registry";
 import { resolveGeoLocation } from "@/lib/setup/geoLocations";
 import { SOURCE_REASONS } from "./from-settings";
 import { isSingaporePlan, PLAN_SOURCES, type PlanSource, type SearchPlan } from "./types";
 import { sanitizePlan } from "./validate";
 
-const OFF_REASONS: Partial<Record<PlanSource["id"], string>> = {
-  remote_ok: "Only has remote jobs, mostly in tech and online work",
-  ats: "Add companies you'd like to work for to use this",
-};
+const OFF_REASONS = perSite((site) => site.offReason);
 
 /**
  * The job sites for a plan, with why each is on or off. A site the user already has keeps its

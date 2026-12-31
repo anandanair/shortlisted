@@ -1,4 +1,5 @@
 import type { ActivityItem } from "@/lib/activity/stepProgress";
+import { perSite, siteName, type SiteId } from "@/lib/scraper/sources/registry";
 
 /**
  * Live progress of the quick first batch after setup (scripts/visit.ts --first-run).
@@ -6,7 +7,7 @@ import type { ActivityItem } from "@/lib/activity/stepProgress";
  * dashboard banner read it. Pure, so both the worker and the UI can use it.
  */
 
-export type FirstRunSiteId = "linkedin" | "careers_future" | "ats" | "remote_ok";
+export type FirstRunSiteId = SiteId;
 export type FirstRunSiteState = "queued" | "searching" | "done" | "failed" | "skipped";
 
 export interface SiteProgress {
@@ -57,12 +58,7 @@ export interface FirstRunProgress {
   items: ActivityItem[];
 }
 
-export const FIRST_RUN_SITE_LABELS: Record<FirstRunSiteId, string> = {
-  linkedin: "LinkedIn",
-  careers_future: "MyCareersFuture",
-  ats: "Company job boards",
-  remote_ok: "RemoteOK",
-};
+export const FIRST_RUN_SITE_LABELS: Record<FirstRunSiteId, string> = perSite((site) => siteName(site, "progress"));
 
 /** Compact time left for a stat tile: "~3 min", "< 1 min", "A bit longer" (past the estimate). */
 export function formatTimeLeftShort(ms: number): string {
