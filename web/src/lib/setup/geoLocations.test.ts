@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { currencyOfCountry, plain } from "../plan/country-names";
 import { placeOptions, PRESET_GEO_LOCATIONS, resolveGeoLocation } from "./geoLocations";
 
 const US = "103644278";
@@ -57,6 +58,13 @@ describe("resolveGeoLocation", () => {
 
   it("drops the Geo ID of a place in another country", () => {
     expect(resolveGeoLocation("London, Ontario", "102257491")).toEqual({ name: "London, Ontario", geoId: "", isPreset: false });
+  });
+
+  it("can tell the countries in the list apart by currency", () => {
+    const countries = [...new Set(PRESET_GEO_LOCATIONS.map((p) => p.country))].filter((c) => c !== "Worldwide");
+    const currencies = countries.map((c) => currencyOfCountry.get(plain(c)));
+    expect(currencies).not.toContain(undefined);
+    expect(new Set(currencies).size).toBe(countries.length);
   });
 
   it("defaults to Singapore for empty input", () => {
