@@ -189,3 +189,72 @@ it("passes on errors from storing a page", async () => {
   site(() => page([item()]));
   await expect(readList(arbeitnow, { list: arbeitnow.lists[0] }, async () => Promise.reject(new Error("database")), NOW)).rejects.toThrow("database");
 });
+
+describe("RSS", () => {
+  // Not a site of the app: only here to test the format with a sample.
+  const feed = parseDefinition({
+    ...arbeitnowJson,
+    items: undefined,
+    id: "rss_sample",
+    name: "RSS sample",
+    format: "rss",
+    lists: [{ name: "newest", url: "https://weworkremotely.com/remote-jobs.rss" }],
+    idPrefix: "rss_",
+    job: {
+      id: { from: "guid", after: "/remote-jobs/" },
+      title: { from: "title", after: ": " },
+      company: { from: "title", before: ": " },
+      location: { from: "region" },
+      url: { from: "link" },
+      postedAt: { from: "pubDate", as: "date" },
+      description: { from: "description", as: "html" },
+      workplace: { default: "remote" },
+    },
+  });
+
+  it("gives the same kind of jobs as JSON", async () => {
+    site(() => new Response(sample("we-work-remotely.rss")));
+    const { result, pages, jobs } = await read(feed);
+    expect(result).toEqual({ ok: true });
+    expect(pages[0].items).toBe(3);
+    expect(jobs.map((j) => [j.company, j.job_title])).toEqual([
+      ["Example AB", "Customer Support Lead"],
+      ["Sample Lending", "Mortgage Adviser: Evenings - Remote"],
+    ]); // the third is years old
+    expect(jobs[0]).toMatchObject({
+      job_id: "rss_example-ab-customer-support-lead",
+      provider: "rss_sample",
+      location: "Anywhere in the World",
+      posted_at: "2026-12-30T12:05:00.000Z",
+      workplace_type: "remote",
+      application_url: "https://weworkremotely.com/remote-jobs/example-ab-customer-support-lead?utm_source=rss&utm_medium=feed",
+    });
+    expect(jobs[0].description).toMatch(/\*\*Headquarters:\*\* Sweden[^]*You lead a team of six & answer hard questions\./);
+
+    site(() => new Response(sample("arbeitnow.json")));
+    expect(Object.keys(jobs[0])).toEqual(Object.keys((await read()).jobs[0]));
+  });
+
+  const rss = (items: string) => `<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>All: jobs</title>${items}</channel></rss>`;
+
+  it("reads CDATA and names with a prefix, and only the item's own elements", async () => {
+    site(() =>
+      new Response(rss(`<item><x><title>Wrong: Title</title></x><title><![CDATA[R&D Lab: Nurse]]></title><guid>u/remote-jobs/1</guid><dc:place>Bonn</dc:place>
+        <description><![CDATA[<p>Care &amp; support</p>]]></description></item>`))
+    );
+    const { jobs } = await read(parseDefinition({ ...feed, job: { ...feed.job, location: { from: "dc:place" } } }));
+    expect(jobs).toMatchObject([{ company: "R&D Lab", job_title: "Nurse", location: "Bonn", description: "Care & support", posted_at: null, application_url: null }]);
+  });
+
+  it("leaves out a title that can't be split", async () => {
+    site(() => new Response(rss("<item><title>Nurse</title><guid>u/remote-jobs/1</guid></item><item><title>Clinic: Cook</title><guid>u/remote-jobs/2</guid></item>")));
+    expect((await read(feed)).jobs.map((j) => j.job_title)).toEqual(["Cook"]);
+  });
+
+  it("an empty feed is fine, a web page isn't", async () => {
+    site(() => new Response(rss("")));
+    expect((await read(feed)).result).toEqual({ ok: true });
+    site(() => new Response("<html><body>Sign in</body></html>"));
+    expect((await read(feed)).result).toMatchObject({ ok: false, failure: "unexpected" });
+  });
+});

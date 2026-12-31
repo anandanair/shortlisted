@@ -5,13 +5,13 @@
  */
 export const DEFINITION_VERSION = 1;
 
-const FORMATS = ["json"] as const;
+const FORMATS = ["json", "rss"] as const;
 const WORKPLACES = ["remote", "hybrid", "onsite"];
 type Conversion = "text" | "html" | "date" | "unix_seconds" | "number";
 
 /** Where a value comes from. The parts are applied in this order. */
 export interface ValueRule {
-  /** The item's field, "company.name" for one inside another. Without it, only the default is used. */
+  /** The item's field, in JSON "company.name" for one inside another. Without it, only the default is used. */
   from?: string;
   /** Only the part before, or after, the first of these. Unknown when the text doesn't hold it. */
   before?: string;
@@ -66,8 +66,8 @@ export interface SiteDefinition {
   lists: ListDefinition[];
   /** Other hosts the lists may redirect to. */
   hosts?: string[];
-  /** The field that holds the jobs. Empty when the answer itself is the list. */
-  items: string;
+  /** JSON only: the field that holds the jobs. Empty when the answer itself is the list. */
+  items?: string;
   idPrefix: string;
   /** Older jobs are left out. Jobs without a date stay. */
   maxAgeDays: number;
@@ -139,7 +139,9 @@ export function definitionProblems(raw: unknown): string[] {
   if (raw.offReason !== undefined) text(raw.offReason, "offReason");
   if (!FORMATS.includes(raw.format as never)) say("format", `must be ${FORMATS.join(" or ")}`);
   if (raw.hosts !== undefined) list(raw.hosts, "hosts", PUBLIC_HOST, '"www.example.com"');
-  if (typeof raw.items !== "string") say("items", "must name the field that holds the jobs, or be empty when the answer is the list");
+  if (raw.format === "rss") {
+    if (raw.items !== undefined) say("items", "isn't used with rss, where every item is a job");
+  } else if (typeof raw.items !== "string") say("items", "must name the field that holds the jobs, or be empty when the answer is the list");
   if (typeof raw.idPrefix !== "string" || !/^[a-z0-9]+_$/.test(raw.idPrefix)) say("idPrefix", 'must be small letters or digits and end with _, for example "example_"');
   if (!isCount(raw.maxAgeDays, 365)) say("maxAgeDays", "must be a whole number from 1 to 365");
 

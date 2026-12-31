@@ -1,3 +1,4 @@
+import * as cheerio from "cheerio";
 import { readTextCapped } from "@/lib/net/safe-fetch";
 import { convertHtmlToMarkdown } from "../html-to-markdown";
 import type { ScrapedJob } from "../types";
@@ -11,6 +12,8 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const PAGE_PAUSE_MS = 2_500;
 const DAY_MS = 86_400_000;
+
+const ACCEPT = { json: "application/json", rss: "application/rss+xml, application/xml, text/xml" };
 
 /** refused: it doesn't want us, or not so often. not_found: the address is gone. no_answer: too slow or broken. unexpected: not what the description says. */
 export type ListFailure = "refused" | "not_found" | "no_answer" | "unexpected";
@@ -47,7 +50,7 @@ async function fetchText(address: string, definition: SiteDefinition): Promise<s
     checkUrl(url, definition);
     let res: Response;
     try {
-      res = await fetch(url.href, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" }, redirect: "manual", signal });
+      res = await fetch(url.href, { headers: { "User-Agent": USER_AGENT, Accept: ACCEPT[definition.format] }, redirect: "manual", signal });
     } catch (err) {
       throw new ListError("no_answer", (err as Error).message);
     }
@@ -87,6 +90,18 @@ function jsonItems(body: string, definition: SiteDefinition): Item[] {
   const items = definition.items ? inside(data, definition.items) : data;
   if (!Array.isArray(items)) throw new ListError("unexpected", "The answer has no list of jobs");
   return items.map((item) => (field) => inside(item, field));
+}
+
+/** A field is a child element of the item. Its text is decoded once, so HTML in it stays HTML. */
+function rssItems(body: string): Item[] {
+  const $ = cheerio.load(body, { xml: true });
+  if ($("channel").length === 0) throw new ListError("unexpected", "The answer isn't an RSS feed");
+  return $("channel > item")
+    .toArray()
+    .map((item) => (field) => {
+      const child = item.children.find((node) => "name" in node && node.name === field);
+      return child && $(child).text();
+    });
 }
 
 function convert(text: string, as: ReturnType<typeof conversionOf>): string | number | null {
@@ -161,7 +176,7 @@ function toJob(item: Item, definition: SiteDefinition): ScrapedJob | null {
 
 /** The jobs in one answer of the site. Throws a ListError when it isn't what the description says. */
 function readPage(body: string, definition: SiteDefinition, now: number): ListPage {
-  const items = jsonItems(body, definition);
+  const items = definition.format === "rss" ? rssItems(body) : jsonItems(body, definition);
   const oldest = now - definition.maxAgeDays * DAY_MS;
   const jobs = items.flatMap((item) => {
     try {

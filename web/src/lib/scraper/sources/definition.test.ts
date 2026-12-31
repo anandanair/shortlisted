@@ -28,6 +28,7 @@ describe("refuses, and says what is wrong", () => {
     ["another format", changed({ format: "html" }), "format: must be"],
     ["a wrong host", changed({ hosts: ["localhost"] }), 'hosts: "localhost" isn\'t right'],
     ["no items", changed({ items: undefined }), "items: must name the field that holds the jobs"],
+    ["items in a feed", changed({ format: "rss" }), "items: isn't used with rss"],
     ["a wrong prefix", changed({ idPrefix: "arbeitnow" }), "idPrefix: must be small letters or digits and end with _"],
     ["a wrong age", changed({ maxAgeDays: 0 }), "maxAgeDays: must be a whole number from 1 to 365"],
     ["no lists", changed({ lists: [] }), "lists: must hold at least one list"],
