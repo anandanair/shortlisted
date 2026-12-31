@@ -35,6 +35,7 @@ const part = "scroll-mt-4 scroll-mb-24 outline-none";
 export function PlanInterview({
   initial,
   initialBasics,
+  resumeLocation,
   setup = false,
   onFinished,
   onLeave,
@@ -44,6 +45,7 @@ export function PlanInterview({
   /** An interview to go on with, or null to start one. */
   initial: Interview | null;
   initialBasics: PlanBasics;
+  resumeLocation: string;
   setup?: boolean;
   /** The plan is made and waits for review. */
   onFinished: () => Promise<void>;
@@ -196,7 +198,7 @@ export function PlanInterview({
       body: (
         <div ref={top} tabIndex={-1} className={part}>
           <SettingsCard>
-            <BasicsForm basics={basics} onChange={setBasics} />
+            <BasicsForm basics={basics} resumeLocation={resumeLocation} onChange={setBasics} />
           </SettingsCard>
         </div>
       ),
