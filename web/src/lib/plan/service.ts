@@ -48,6 +48,9 @@ export const readSettings = (supabase: SupabaseClient) =>
 export const readResume = async (supabase: SupabaseClient): Promise<Resume | null> =>
   (await latestRow<{ resume_data: Resume }>(supabase, "base_resume", "resume_data", "created_at"))?.resume_data ?? null;
 
+/** Resumes are read by AI, so a missing location can be anything. */
+const locationOf = (resume: Resume | null): string => (typeof resume?.location === "string" ? resume.location : "");
+
 /** A first plan from the settings people had before there were plans. */
 async function planFromBefore(supabase: SupabaseClient): Promise<SearchPlan> {
   const [settings, resume] = await Promise.all([readSettings(supabase), readResume(supabase)]);
@@ -72,11 +75,13 @@ export interface PlanView {
   history: PlanVersion[];
   /** Languages the resume lists, to start from when the plan has none. */
   resumeLanguages: string[];
+  /** Where the resume says they live, for the currency of the lowest pay when the place has none. */
+  resumeLocation: string;
   /** False when the plan was only worked out from the old settings just now. */
   saved: boolean;
 }
 
-const emptyView = { origin: null, version: null, proposal: null, interview: null, resumeChanged: false, resumeLanguages: [], history: [], saved: false };
+const emptyView = { origin: null, version: null, proposal: null, interview: null, resumeChanged: false, resumeLanguages: [], resumeLocation: "", history: [], saved: false };
 
 /** For a page that has to open even though the plan couldn't be loaded. */
 export const unavailablePlanView = (): PlanView => ({ ...emptyView, status: "error", plan: emptyPlan() });
@@ -92,12 +97,21 @@ export async function getPlanView(supabase: SupabaseClient): Promise<PlanView> {
     return { ...emptyView, plan: emptyPlan(), status: isMissingTable(err as { code?: string }) ? "update_pending" : "error" };
   }
   if (state.status === "draft") {
-    const languages = resumeLanguages(await readResume(supabase));
-    return { ...emptyView, status: "review", plan: withNewSites(state.draft.plan), origin: state.draft.origin, interview, resumeLanguages: languages, saved: true };
+    const resume = await readResume(supabase);
+    return {
+      ...emptyView,
+      status: "review",
+      plan: withNewSites(state.draft.plan),
+      origin: state.draft.origin,
+      interview,
+      resumeLanguages: resumeLanguages(resume),
+      resumeLocation: locationOf(resume),
+      saved: true,
+    };
   }
   if (state.status === "none") {
-    const plan = await planFromBefore(supabase);
-    return { ...emptyView, status: "review", plan, origin: "upgrade", interview, resumeLanguages: plan.languages };
+    const [plan, resume] = await Promise.all([planFromBefore(supabase), readResume(supabase)]);
+    return { ...emptyView, status: "review", plan, origin: "upgrade", interview, resumeLanguages: plan.languages, resumeLocation: locationOf(resume) };
   }
   const { active, draft } = state;
   const [resume, history] = await Promise.all([readResume(supabase), listPlanVersions(supabase)]);
@@ -109,6 +123,7 @@ export async function getPlanView(supabase: SupabaseClient): Promise<PlanView> {
     proposal: draft && withNewSites(draft.plan),
     interview,
     resumeLanguages: resumeLanguages(resume),
+    resumeLocation: locationOf(resume),
     resumeChanged: Boolean(active.resumeFp && resume && resumeFingerprint(resume) !== active.resumeFp),
     history,
     saved: true,

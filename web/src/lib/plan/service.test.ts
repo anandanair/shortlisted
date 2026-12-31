@@ -57,6 +57,17 @@ it("starts with the languages from the resume", async () => {
   expect(plan.languages).toEqual(["English"]);
 });
 
+it("gives the resume's location, in review and once approved", async () => {
+  await db.exec(`UPDATE base_resume SET resume_data = resume_data || '{"location":"Leeds, UK"}'`);
+  expect(await getPlanView(supabase)).toMatchObject({ saved: false, resumeLocation: "Leeds, UK" });
+  await preparePlanGate(supabase);
+  expect(await getPlanView(supabase)).toMatchObject({ saved: true, resumeLocation: "Leeds, UK" });
+  await approveFirst();
+  expect(await getPlanView(supabase)).toMatchObject({ status: "active", resumeLocation: "Leeds, UK" });
+  await db.exec(`UPDATE base_resume SET resume_data = resume_data || '{"location":null}'`);
+  expect(await getPlanView(supabase)).toMatchObject({ resumeLocation: "" });
+});
+
 it("asks for a review once, keeps edits to it, then lets the app open", async () => {
   expect(await preparePlanGate(supabase)).toBe("review");
   const view = await getPlanView(supabase);

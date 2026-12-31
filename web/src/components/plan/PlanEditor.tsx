@@ -9,7 +9,6 @@ import { planSources } from "@/lib/plan/prepare";
 import { SEARCHES_PER_RUN } from "@/lib/plan/rotation";
 import { planTerms } from "@/lib/plan/to-profile";
 import {
-  isSingaporePlan,
   JOB_TYPES,
   PLAN_LIMITS,
   PLAN_SENIORITIES,
@@ -38,7 +37,15 @@ function SectionTitle({ title, text }: { title: string; text: string }) {
  * The whole plan as a form. Give it a new `key` when the plan is replaced from outside (a new
  * draft, an undo), so half-typed fields start over.
  */
-export function PlanEditor({ plan, onChange }: { plan: SearchPlan; onChange: (plan: SearchPlan) => void }) {
+export function PlanEditor({
+  plan,
+  resumeLocation,
+  onChange,
+}: {
+  plan: SearchPlan;
+  resumeLocation: string;
+  onChange: (plan: SearchPlan) => void;
+}) {
   const places = usePlaces();
   const briefId = useId();
   const update = (changes: Partial<SearchPlan>) => onChange({ ...plan, ...changes });
@@ -144,7 +151,8 @@ export function PlanEditor({ plan, onChange }: { plan: SearchPlan; onChange: (pl
         <SettingsCard className="grid gap-6 md:grid-cols-2">
           <SalaryField
             value={plan.salaryFloor}
-            fallbackCurrency={isSingaporePlan(plan) ? "SGD" : "USD"}
+            place={location?.name}
+            resumeLocation={resumeLocation}
             onChange={(salaryFloor) => update({ salaryFloor })}
           />
           <ListField

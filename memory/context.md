@@ -185,6 +185,7 @@ graph TD
    - Pre-populated mapping of global locations to LinkedIn `geoId`s (e.g., Singapore `102454443`, United States `103644278`, Dubai / United Arab Emirates `100205264`).
    - A Geo ID is optional: without one, LinkedIn is searched by the place's name. `placeOptions` decides what `LocationCombobox` offers for a typed text; Enter or leaving the field takes the first.
    - `resolveGeoLocation(location, geoId)` in `web/src/lib/setup/geoLocations.ts` provides multi-alias resolution (e.g. "Dubai / UAE", "UAE", "UK", "US"), keeps a city typed with its country ("Osaka, Japan"), auto-heals stale Singapore GeoID fallbacks (`102454443`) for non-Singapore locations, and automatically excludes Singapore-only `careers_future` from the old scraping sources. In plans, `coversPlace` (`lib/plan/countries.ts`) decides which sites fit a place.
+   - `web/src/lib/plan/currency.ts` maps a place to its main currency (countries, built-in places, big cities) for `SalaryField`: the currency follows the place until there is an amount, then the place's currency is only offered. Amounts are never converted.
 7. **`jobs` application-tracking columns** (migration `20261101_01_applied_jobs_tracking`):
    - `follow_up_at` (timestamptz): user-set follow-up reminder; surfaced as due/overdue badges on the Applied page.
    - `next_event_at` (timestamptz) + `next_event_label` (text): next scheduled event (e.g., interview round) with countdown banner.
