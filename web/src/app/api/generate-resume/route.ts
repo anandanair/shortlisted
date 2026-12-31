@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
       styleConfig = await getActiveResumeStyle();
     }
 
-    const { buffer: pdfBuffer, pageCount } = await buildPdfBufferWithMeta(
+    const { buffer: pdfBuffer, pageCount, unprintable } = await buildPdfBufferWithMeta(
       resumeData,
       styleConfig
     );
@@ -32,7 +32,9 @@ export async function POST(request: NextRequest) {
         "Content-Type": "application/pdf",
         "Content-Disposition": "attachment; filename=resume.pdf",
         "X-Page-Count": pageCount.toString(),
-        "Access-Control-Expose-Headers": "X-Page-Count",
+        // Headers only carry plain Latin text. A few characters are enough to find the spot.
+        "X-Unprintable": encodeURIComponent(unprintable.slice(0, 12).join("")),
+        "Access-Control-Expose-Headers": "X-Page-Count, X-Unprintable",
       },
     });
   } catch (error: any) {
