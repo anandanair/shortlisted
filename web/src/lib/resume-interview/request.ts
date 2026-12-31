@@ -27,6 +27,7 @@ export function buildRequest(resume: Resume, index: number, interview: ResumeInt
     wanted,
     entry: {
       kind,
+      isNew: Boolean(interview.form),
       about: clean(aboutEntry(resume, entry)),
       bullets: entryBullets(entry).map(clean),
       technologies: (entry.technologies || []).map(clean),

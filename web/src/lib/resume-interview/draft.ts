@@ -1,7 +1,7 @@
 import type { Untraced } from "@/lib/tailoring/fact-check";
 import type { Resume } from "@/types";
 import { withoutContact } from "./contact";
-import { entryAt, entryBullets, entryContent, findEntry, type Entry } from "./entry";
+import { entryAt, entryBullets, entryContent, placeOf, type Entry } from "./entry";
 import type { Draft, DraftLine, EntryKind, ResumeInterview, WrittenDraft } from "./types";
 
 const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -79,10 +79,13 @@ export function isCurrent(resume: Resume, index: number, interview: ResumeInterv
 
 export const isInSkills = (resume: Resume, tool: string): boolean => (resume.skills || []).some((s) => sameText(s, tool));
 
-/** The resume with the accepted lines in this one entry, or null when the entry isn't the one the draft was made for. */
-export function applyDraft(resume: Resume, interview: ResumeInterview): Resume | null {
+/**
+ * The resume with the accepted lines in this one entry, or null when the entry isn't the one the
+ * draft was made for. A new entry is added at the end.
+ */
+export function applyDraft(current: Resume, interview: ResumeInterview): Resume | null {
   const { draft, entry: identity } = interview;
-  const index = findEntry(resume, identity);
+  const { resume, index } = placeOf(current, interview);
   if (!draft || index < 0 || !isCurrent(resume, index, interview)) return null;
 
   const changed = (kind: DraftLine["kind"]) => draft.lines.filter((l) => l.kind === kind);

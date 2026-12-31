@@ -4,11 +4,11 @@ import type { Experience, Project, Resume } from "@/types";
 import { nextStep, readRequest, sourcesOf } from "./ask";
 import { withoutContact } from "./contact";
 import { applyDraft, changesEntry, isCurrent, keptText, makeDraft, openMarks } from "./draft";
-import { entryBullets, findEntry, identify } from "./entry";
-import { failureMessage } from "./failure";
-import { isWorthKeeping, newInterview, readInterviews, stageOf, withAnswer } from "./interview";
+import { EMPTY_FORM, entryBullets, entryFromForm, findEntry, identify, placeOf } from "./entry";
+import { failureMessage, NOTHING_TO_WRITE } from "./failure";
+import { isWorthKeeping, newEntryInterview, newInterview, readInterviews, stageOf, withAnswer } from "./interview";
 import { buildRequest } from "./request";
-import { LIMITS, MAX_QUESTIONS, type DraftLine, type EntryKind, type InterviewRequest, type ResumeInterview, type WrittenDraft } from "./types";
+import { LIMITS, MAX_QUESTIONS, type DraftLine, type EntryKind, type InterviewRequest, type NewEntryForm, type ResumeInterview, type WrittenDraft } from "./types";
 
 const job = (more: Partial<Experience> = {}): Experience => ({
   job_title: "Ward clerk",
@@ -315,6 +315,132 @@ describe("never on another entry", () => {
     expect(isCurrent(edited, 0, made)).toBe(false);
     expect(applyDraft(edited, made)).toBeNull();
     expect(entryBullets(edited.experience[0])).toEqual(["Typed by hand."]);
+  });
+});
+
+describe("a new entry", () => {
+  const adding = (kind: EntryKind, form: Partial<NewEntryForm>, more: Partial<ResumeInterview> = {}): ResumeInterview => ({
+    ...newEntryInterview("n", kind),
+    form: { ...EMPTY_FORM, ...form },
+    started: true,
+    ...more,
+  });
+  const cook = { job_title: " Cook ", company: "Blue Inn", start_date: "2020", end_date: "2021" };
+  const written: WrittenDraft = {
+    bullets: [{ text: "Cooked for 80 guests.", from: [], marks: [] }, { text: "Ran the grill.", from: [], marks: [] }],
+    tools: [{ text: "Rational oven", marks: [] }],
+    notes: [{ text: "A seasonal job.", marks: [] }],
+  };
+  const drafted = (r: Resume, i: ResumeInterview, change: (l: DraftLine) => DraftLine = (l) => l): ResumeInterview => {
+    const { resume: shown, index } = placeOf(r, i);
+    const draft = makeDraft(shown, i.entry.kind, index, written)!;
+    return { ...i, draft: { ...draft, lines: draft.lines.map(change) } };
+  };
+  const requestFor = (r: Resume, i: ResumeInterview, wanted: "ask" | "draft" = "ask") => {
+    const { resume: shown, index } = placeOf(r, i);
+    return buildRequest(shown, index, i, wanted)!;
+  };
+
+  it("adds a job from the form and the accepted lines, and changes nothing else", () => {
+    const r = resume();
+    const before = JSON.stringify(r);
+    const made = drafted(r, adding("experience", cook), (l) => (l.kind === "tool" ? { ...l, skill: true } : { ...l, on: l.text !== "Ran the grill." }));
+    expect(made.draft!.lines.every((l) => l.old.length === 0)).toBe(true);
+    expect(applyDraft(r, made)).toEqual({
+      ...r,
+      skills: ["Excel", "Rational oven"],
+      experience: [
+        ...r.experience,
+        {
+          job_title: "Cook",
+          company: "Blue Inn",
+          location: "",
+          start_date: "2020",
+          end_date: "2021",
+          technologies: ["Rational oven"],
+          bullets: ["Cooked for 80 guests."],
+          description: "Cooked for 80 guests.",
+          context_notes: "A seasonal job.",
+        },
+      ],
+    });
+    expect(JSON.stringify(r)).toBe(before);
+  });
+
+  it("adds a project that keeps its job, also when the user said there is none", () => {
+    const r = resume();
+    const done_at = { company: "Old Mill", job_title: "Porter" };
+    const add = (form: Partial<NewEntryForm>) => applyDraft(r, drafted(r, adding("project", { name: "Trolley plan", date: "2020", ...form })))!;
+    expect(add({ done_at }).projects).toEqual([project, expect.objectContaining({ name: "Trolley plan", date: "2020", done_at, technologies: ["Rational oven"] })]);
+    expect(add({ done_at }).experience).toBe(r.experience);
+    expect(add({ done_at: null }).projects[1].done_at).toBeNull();
+    // Not picked: worked out from the resume, as for a project added by hand.
+    expect(add({}).projects[1]).not.toHaveProperty("done_at");
+  });
+
+  it("is never taken for an entry with the same name", () => {
+    const r = resume();
+    const { job_title, company, start_date } = job();
+    const next = applyDraft(r, drafted(r, adding("experience", { job_title, company, start_date: start_date! })))!;
+    expect(next.experience.slice(0, 2)).toEqual(r.experience);
+    expect(next.experience).toHaveLength(3);
+  });
+
+  it("works on a resume without any entries", () => {
+    const r = resume({ experience: undefined, projects: undefined });
+    expect(applyDraft(r, drafted(r, adding("experience", cook)))!.experience).toHaveLength(1);
+    expect(applyDraft(r, drafted(r, adding("project", { name: "Rota" })))!.projects).toHaveLength(1);
+  });
+
+  it("adds nothing without a draft", () => {
+    expect(applyDraft(resume(), adding("experience", cook))).toBeNull();
+  });
+
+  it("asks from the form, and says that nothing is written yet", async () => {
+    const sent = requestFor(resume(), adding("project", { name: "Trolley plan", date: "2020", done_at: { company: "Old Mill", job_title: "Porter" } }));
+    expect(sent.entry).toMatchObject({ isNew: true, about: "Trolley plan. 2020. Done at Old Mill, Porter", bullets: [], technologies: [], notes: "" });
+    expect(readRequest(JSON.parse(JSON.stringify(sent)))).toEqual(sent);
+    const { llm, prompts } = ai(asks("What was it for?"));
+    await nextStep(sent, llm);
+    expect(prompts[0]).toContain("add a new project");
+    expect(prompts[0]).toContain("Nothing is written down yet");
+  });
+
+  it("marks what the user never gave", async () => {
+    const input = requestFor(resume(), adding("experience", cook, { turns: [turn("How many guests?", "About 80")] }), "draft");
+    const reply = await nextStep(input, ai(writes({ bullets: [{ text: "Cooked for 80 guests with 5 people.", from: [] }] })).llm);
+    expect(reply).toMatchObject({ draft: { bullets: [{ marks: [{ kind: "number", value: "5" }] }] } });
+  });
+
+  it("doesn't let the AI write one from nothing", async () => {
+    const draft = (more: Partial<ResumeInterview>) => nextStep(requestFor(resume(), adding("experience", cook, more), "draft"), ai(writes({ notes: ["Busy"] })).llm);
+    for (const more of [{}, { turns: [turn("What did you do?", "")] }]) await expect(draft(more)).rejects.toThrow(NOTHING_TO_WRITE);
+    for (const more of [{ goal: "The grill" }, { material: "Ran the grill" }, { turns: [turn("What did you do?", "Cooked")] }]) expect(await draft(more)).toHaveProperty("draft");
+    expect(failureMessage(new Error(NOTHING_TO_WRITE))).toBe(NOTHING_TO_WRITE);
+  });
+
+  it("doesn't take a draft the AI writes by itself after only skipped questions", async () => {
+    const skipped = requestFor(resume(), adding("experience", cook, { turns: [turn("What did you do?", "")] }));
+    const { llm, prompts } = ai(writes({ bullets: [{ text: "Cooked meals.", from: [] }] }));
+    await expect(nextStep(skipped, llm)).rejects.toThrow(NOTHING_TO_WRITE);
+    expect(prompts[0]).toContain("Don't write a draft yet");
+    expect(await nextStep(skipped, ai(asks("Which meals?")).llm)).toHaveProperty("question");
+  });
+
+  it("keeps the form and the answers in the browser", () => {
+    const r = resume();
+    const open = adding("experience", cook, { turns: [turn("A?", "b"), { question: q("C?"), answer: null }], answer: { choices: [], text: "half" } });
+    const all = [open, drafted(r, open), adding("project", { name: "Rota", done_at: null }), adding("project", { name: "Rota", done_at: { company: "B", job_title: "" } }), adding("project", { name: "Rota" })];
+    expect(readInterviews(JSON.stringify(all))).toEqual(all);
+    // From before new entries could be added.
+    expect(readInterviews(JSON.stringify([{ ...interview(r), form: undefined }]))[0].form).toBeNull();
+  });
+
+  it("is worth keeping once anything is filled in", () => {
+    const fresh = newEntryInterview("n", "project");
+    expect(isWorthKeeping(fresh)).toBe(false);
+    expect(isWorthKeeping({ ...fresh, form: { ...EMPTY_FORM, date: "2020" } })).toBe(true);
+    expect(entryFromForm("project", EMPTY_FORM)).toMatchObject({ name: "", bullets: [] });
   });
 });
 

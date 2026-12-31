@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { plainButton, primaryButton, quietButton } from "@/components/plan/buttons";
@@ -11,11 +11,12 @@ import { AppDialog, AppDialogBody, AppDialogFooter, AppDialogHeader } from "@/co
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { withoutOpenQuestion } from "@/lib/plan/interview/engine";
 import { applyDraft, changesEntry, isCurrent } from "@/lib/resume-interview/draft";
-import { entryAt, entryName, findEntry } from "@/lib/resume-interview/entry";
-import { isWorthKeeping, stageOf, withAnswer } from "@/lib/resume-interview/interview";
+import { entryAt, entryName, placeOf } from "@/lib/resume-interview/entry";
+import { isWorthKeeping, saidSomething, stageOf, withAnswer } from "@/lib/resume-interview/interview";
 import { LIMITS, MAX_QUESTIONS, type ResumeInterview, type Wanted } from "@/lib/resume-interview/types";
 import type { Resume } from "@/types";
 import { DraftReview } from "./DraftReview";
+import { NewEntryFields } from "./NewEntryFields";
 import { goOn, justAsked, putInterview, removeInterview, useInterviews } from "./store";
 
 const THINKING: Record<Wanted, string[]> = {
@@ -23,7 +24,13 @@ const THINKING: Record<Wanted, string[]> = {
   draft: ["Going through your answers…", "Writing the draft…"],
 };
 
-/** The interview about one experience or project. Closing it keeps everything; only accepting changes the resume. */
+/** On a phone the end of the form is out of sight. */
+const showIt = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+
+/** What an entry needs before the AI can ask about it. */
+export const NAME_FIRST = { experience: "Add a job title or company first.", project: "Add a project name first." };
+
+/** The interview about one experience or project, on the resume already or new. Closing it keeps everything; only accepting changes the resume. */
 export function ImproveDialog({
   id,
   resume,
@@ -39,7 +46,7 @@ export function ImproveDialog({
 }) {
   const { interviews, busy, failed } = useInterviews();
   const interview = interviews.find((i) => i.id === id);
-  const index = interview ? findEntry(resume, interview.entry) : -1;
+  const index = interview ? placeOf(resume, interview).index : -1;
   const leave = () => {
     if (!interview || !justAsked(interview.id)) onClose();
   };
@@ -48,7 +55,6 @@ export function ImproveDialog({
       {interview && index >= 0 && (
         <Steps
           interview={interview}
-          index={index}
           resume={resume}
           busy={busy[interview.id] ?? null}
           failed={failed[interview.id] ?? null}
@@ -63,7 +69,6 @@ export function ImproveDialog({
 
 function Steps({
   interview,
-  index,
   resume,
   busy,
   failed,
@@ -72,7 +77,6 @@ function Steps({
   onClose,
 }: {
   interview: ResumeInterview;
-  index: number;
   resume: Resume;
   busy: Wanted | null;
   failed: string | null;
@@ -84,10 +88,14 @@ function Steps({
   const confirm = useConfirm();
   const field = useId();
   const here = useRef<HTMLDivElement>(null);
-  const { turns, draft, answer, correction, goal, material } = interview;
+  const { turns, draft, answer, correction, goal, material, form } = interview;
   const stage = stageOf(interview);
   const question = stage === "question" ? turns.at(-1)?.question : null;
-  const entry = entryAt(resume, interview.entry.kind, index);
+  const { kind } = interview.entry;
+  const place = placeOf(resume, interview);
+  const entry = entryAt(place.resume, kind, place.index);
+  const name = entry ? entryName(entry) : "";
+  const title = form ? "Add with AI" : "Improve with AI";
 
   // Each new part comes into view, also for people who listen to the page.
   const view = `${stage}-${turns.length}-${busy}-${interview.corrections.length}`;
@@ -99,8 +107,25 @@ function Steps({
     here.current?.focus({ preventScroll: true });
   }, [view]);
 
-  const change = (changes: Partial<ResumeInterview>) => putInterview({ ...interview, ...changes });
-  const go = (next: ResumeInterview, wanted: Wanted) => goOn(next, resume, wanted);
+  // In the dialog, not as a toast: on a phone that would cover the buttons.
+  const [missing, setMissing] = useState("");
+  const missingNote = missing && (
+    <p ref={showIt} role="alert" className="text-xs font-medium text-danger">
+      {missing}
+    </p>
+  );
+  const change = (changes: Partial<ResumeInterview>) => {
+    setMissing("");
+    putInterview({ ...interview, ...changes });
+  };
+  const go = (next: ResumeInterview, wanted: Wanted) => {
+    setMissing("");
+    return goOn(next, resume, wanted);
+  };
+  const draftIt = (next: ResumeInterview) => {
+    if (form && !saidSomething(next)) setMissing("Answer a question or paste something first.");
+    else void go(next, "draft");
+  };
 
   const throwAway = async () => {
     if (justAsked(interview.id)) return;
@@ -122,7 +147,7 @@ function Steps({
         icon={<Sparkles className="size-4.5" />}
         tone="brand"
         title={title}
-        description={entry && entryName(entry)}
+        description={name || undefined}
         badge={badge && <span className="text-xs font-medium text-muted-foreground">{badge}</span>}
       />
       <AppDialogBody>{body}</AppDialogBody>
@@ -151,7 +176,7 @@ function Steps({
 
   if (busy) {
     return frame(
-      busy === "draft" ? "Writing the draft" : "Improve with AI",
+      busy === "draft" ? "Writing the draft" : title,
       talk(<Thinking key={busy} lines={THINKING[busy]} />),
       <button type="button" className={quietButton} onClick={onLeave}>
         Close, and go on later
@@ -160,20 +185,26 @@ function Steps({
   }
 
   const draftNow = (next: ResumeInterview) => (
-    <button type="button" className={plainButton} onClick={() => void go(next, "draft")}>
+    <button type="button" className={plainButton} onClick={() => draftIt(next)}>
       Draft it now
     </button>
   );
 
   if (stage === "start") {
     const over = material.length > LIMITS.material;
-    const next = { ...interview, started: true };
+    const start = (wanted: Wanted) => {
+      const next = { ...interview, started: true };
+      if (!name) setMissing(NAME_FIRST[kind]);
+      else if (wanted === "draft") draftIt(next);
+      else void go(next, "ask");
+    };
     return frame(
-      "Improve with AI",
+      title,
       <div className="space-y-5">
+        {form && <NewEntryFields kind={kind} form={form} experience={resume.experience} onChange={(form) => change({ form })} />}
         <div className="space-y-2">
-          <FieldLabel htmlFor={`${field}-goal`} hint="Leave it empty, and the AI looks for the weak spots.">
-            What would you like to change?
+          <FieldLabel htmlFor={`${field}-goal`} hint={form ? undefined : "Leave it empty, and the AI looks for the weak spots."}>
+            {form ? "Anything to focus on?" : "What would you like to change?"}
           </FieldLabel>
           <textarea
             id={`${field}-goal`}
@@ -181,7 +212,7 @@ function Steps({
             value={goal}
             maxLength={LIMITS.goal}
             onChange={(e) => change({ goal: e.target.value })}
-            placeholder="Add the migration work, make it less vague…"
+            placeholder={form ? "The migration work, leading the team…" : "Add the migration work, make it less vague…"}
             className={`${planInput} resize-y py-2.5`}
           />
         </div>
@@ -206,12 +237,13 @@ function Steps({
             </p>
           )}
         </div>
+        {missingNote}
       </div>,
       <>
-        <button type="button" className={plainButton} disabled={over} onClick={() => void go(next, "draft")}>
+        <button type="button" className={plainButton} disabled={over} onClick={() => start("draft")}>
           Draft it now
         </button>
-        <button type="button" className={primaryButton} disabled={over} onClick={() => void go(next, "ask")}>
+        <button type="button" className={primaryButton} disabled={over} onClick={() => start("ask")}>
           Start
         </button>
       </>
@@ -224,16 +256,19 @@ function Steps({
       if (hasAnswer(sent)) void go(withAnswer(interview), "ask");
     };
     return frame(
-      "Improve with AI",
+      title,
       talk(
-        <QuestionCard
-          key={turns.length}
-          question={question}
-          answer={sent}
-          maxLength={LIMITS.answer}
-          onChange={({ choices, text }) => change({ answer: { choices, text } })}
-          onSubmit={submit}
-        />
+        <div className="space-y-3">
+          <QuestionCard
+            key={turns.length}
+            question={question}
+            answer={sent}
+            maxLength={LIMITS.answer}
+            onChange={({ choices, text }) => change({ answer: { choices, text } })}
+            onSubmit={submit}
+          />
+          {missingNote}
+        </div>
       ),
       <>
         {draftNow(hasAnswer(sent) ? withAnswer(interview) : { ...interview, turns: withoutOpenQuestion(turns) })}
@@ -250,10 +285,10 @@ function Steps({
 
   if (stage === "waiting" || !draft) {
     return frame(
-      "Improve with AI",
+      title,
       talk(
         <p className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-foreground-secondary">
-          {failed ? `${failed} Your answers are kept.` : "Ready to go on where you stopped."}
+          {missing || (failed ? `${failed} Your answers are kept.` : "Ready to go on where you stopped.")}
         </p>
       ),
       <>
@@ -265,7 +300,7 @@ function Steps({
     );
   }
 
-  if (!isCurrent(resume, index, interview)) {
+  if (!isCurrent(place.resume, place.index, interview)) {
     return frame(
       "Check the draft",
       <p ref={here} tabIndex={-1} className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-foreground-secondary outline-none">
@@ -301,7 +336,7 @@ function Steps({
   return frame(
     "Check the draft",
     <div ref={here} tabIndex={-1} className="scroll-mt-6 space-y-6 outline-none">
-      <DraftReview lines={draft.lines} resume={resume} onChange={(lines) => change({ draft: { ...draft, lines } })} />
+      <DraftReview lines={draft.lines} resume={resume} isNew={form !== null} onChange={(lines) => change({ draft: { ...draft, lines } })} />
       {correction !== null && (
         <form
           className="space-y-2"

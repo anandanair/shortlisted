@@ -1,6 +1,6 @@
 import { cleanBulletList } from "@/lib/tailoring/resume-text";
 import type { Experience, Project, Resume } from "@/types";
-import type { EntryIdentity, EntryKind } from "./types";
+import type { EntryIdentity, EntryKind, NewEntryForm, ResumeInterview } from "./types";
 
 export type Entry = Experience | Project;
 
@@ -38,4 +38,36 @@ export function findEntry(resume: Resume, wanted: EntryIdentity): number {
   if (sameKey.length === 1) return sameKey[0];
   const sameContent = places((e) => wanted.content !== "" && e.content === wanted.content && (sameKey.length === 0 || e.key === wanted.key));
   return sameContent.length === 1 ? sameContent[0] : -1;
+}
+
+export const EMPTY_FORM: NewEntryForm = { job_title: "", company: "", start_date: "", end_date: "", name: "", date: "" };
+
+/** The new entry as the form has it, with nothing written yet. */
+export function entryFromForm(kind: EntryKind, form: NewEntryForm): Entry {
+  const empty = { technologies: [], bullets: [], description: "", context_notes: "" };
+  if (kind === "experience") {
+    return {
+      job_title: form.job_title.trim(),
+      company: form.company.trim(),
+      location: "",
+      start_date: form.start_date.trim(),
+      end_date: form.end_date.trim(),
+      ...empty,
+    };
+  }
+  return { name: form.name.trim(), role: "", url: "", date: form.date.trim(), ...empty, ...(form.done_at !== undefined ? { done_at: form.done_at } : {}) };
+}
+
+/**
+ * The entry an interview is about: the resume it is on, and its place there (-1 when it isn't
+ * clear). A new entry is only on this copy, at the end, until its draft is accepted.
+ */
+export function placeOf(resume: Resume, { entry, form }: Pick<ResumeInterview, "entry" | "form">): { resume: Resume; index: number } {
+  if (!form) return { resume, index: findEntry(resume, entry) };
+  const index = listOf(resume, entry.kind).length;
+  const added = entryFromForm(entry.kind, form);
+  return {
+    resume: isJob(added) ? { ...resume, experience: [...(resume.experience || []), added] } : { ...resume, projects: [...(resume.projects || []), added] },
+    index,
+  };
 }

@@ -42,7 +42,7 @@ function TextBox({ line, label, onChange }: { line: DraftLine; label: string; on
   );
 }
 
-function BulletRow({ line, onChange }: { line: DraftLine; onChange: (line: DraftLine) => void }) {
+function BulletRow({ line, isNew, onChange }: { line: DraftLine; isNew: boolean; onChange: (line: DraftLine) => void }) {
   const leftOut = line.written === "";
   const same = line.old.length === 1 && line.old[0] === line.written;
   const before = (line.old.length > 0 && !same) || leftOut;
@@ -60,7 +60,7 @@ function BulletRow({ line, onChange }: { line: DraftLine; onChange: (line: Draft
       )}
       {!leftOut && (
         <div className="space-y-1">
-          <p className="text-xs font-semibold text-muted-foreground">{same ? (changesEntry(line) ? "Edited by you" : "Stays the same") : "New"}</p>
+          {!isNew && <p className="text-xs font-semibold text-muted-foreground">{same ? (changesEntry(line) ? "Edited by you" : "Stays the same") : "New"}</p>}
           <TextBox line={line} label="Bullet" onChange={onChange} />
         </div>
       )}
@@ -101,7 +101,18 @@ function AddedRow({ line, resume, onChange }: { line: DraftLine; resume: Resume;
 }
 
 /** The draft line by line, next to what the entry says now. */
-export function DraftReview({ lines, resume, onChange }: { lines: DraftLine[]; resume: Resume; onChange: (lines: DraftLine[]) => void }) {
+export function DraftReview({
+  lines,
+  resume,
+  isNew,
+  onChange,
+}: {
+  lines: DraftLine[];
+  resume: Resume;
+  /** The entry isn't on the resume yet, so there is nothing to compare with. */
+  isNew: boolean;
+  onChange: (lines: DraftLine[]) => void;
+}) {
   const change = (line: DraftLine) => onChange(lines.map((l) => (l.id === line.id ? line : l)));
   const part = (kind: DraftLine["kind"], title: string, hint?: string) => {
     const own = lines.filter((l) => l.kind === kind);
@@ -114,7 +125,7 @@ export function DraftReview({ lines, resume, onChange }: { lines: DraftLine[]; r
         </h3>
         <ul className="space-y-2.5">
           {own.map((line) =>
-            kind === "bullet" ? <BulletRow key={line.id} line={line} onChange={change} /> : <AddedRow key={line.id} line={line} resume={resume} onChange={change} />
+            kind === "bullet" ? <BulletRow key={line.id} line={line} isNew={isNew} onChange={change} /> : <AddedRow key={line.id} line={line} resume={resume} onChange={change} />
           )}
         </ul>
       </section>
@@ -123,8 +134,8 @@ export function DraftReview({ lines, resume, onChange }: { lines: DraftLine[]; r
   return (
     <div className="space-y-6">
       {part("bullet", "Bullets")}
-      {part("tool", "New tools")}
-      {part("note", "New private notes", "never on the PDF")}
+      {part("tool", isNew ? "Tools" : "New tools")}
+      {part("note", isNew ? "Private notes" : "New private notes", "never on the PDF")}
     </div>
   );
 }
