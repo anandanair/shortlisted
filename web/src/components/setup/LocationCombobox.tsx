@@ -12,7 +12,7 @@ import {
   Loader2,
   ExternalLink,
 } from "lucide-react";
-import { GeoLocationItem, resolveGeoLocation } from "@/lib/setup/geoLocations";
+import { GeoLocationItem, placeOptions, resolveGeoLocation } from "@/lib/setup/geoLocations";
 
 interface LocationComboboxProps {
   locations: GeoLocationItem[];
@@ -50,28 +50,24 @@ export function LocationCombobox({
     }
   }, [initialLocations]);
 
-  // Filtered locations based on search query
-  const query = searchQuery.trim().toLowerCase();
-  const filtered = locations.filter((loc) => {
-    if (!query) return true;
-    const nameMatch = loc.name.toLowerCase().includes(query);
-    const countryMatch = loc.country.toLowerCase().includes(query);
-    const typeMatch = Boolean(loc.entity_type && loc.entity_type.toLowerCase().includes(query));
-    const aliasMatch = Boolean(
-      loc.aliases &&
-        loc.aliases.some((a) => {
-          const aLow = a.toLowerCase();
-          return aLow === query || aLow.includes(query) || query.includes(aLow);
-        })
-    );
-    return nameMatch || countryMatch || typeMatch || aliasMatch;
-  });
+  const { completions, typed, mentioned } = placeOptions(locations, searchQuery);
 
-  const handleSelect = (loc: GeoLocationItem) => {
-    onSelect({ name: loc.name, geoId: loc.geo_id });
+  const choose = (place: { name: string; geoId: string }) => {
+    onSelect(place);
     setIsOpen(false);
     setIsAddingCustom(false);
     setSearchQuery("");
+  };
+  const handleSelect = (loc: GeoLocationItem) => choose({ name: loc.name, geoId: loc.geo_id });
+  /** A place without a Geo ID: LinkedIn looks it up by its name. */
+  const chooseTyped = (text: string) => {
+    const { name, geoId } = resolveGeoLocation(text);
+    choose({ name, geoId });
+  };
+  /** The first one offered, for Enter and for leaving the field. */
+  const chooseFirst = () => {
+    if (completions.length > 0) handleSelect(completions[0]);
+    else chooseTyped(searchQuery);
   };
 
   // Close dropdown on outside click or commit typed location
@@ -79,14 +75,8 @@ export function LocationCombobox({
     function handleClickOutside(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         if (searchQuery.trim()) {
-          // If the user typed a location but didn't click an item before advancing/clicking outside,
-          // automatically resolve and commit the typed location instead of reverting to default.
-          if (filtered.length > 0) {
-            handleSelect(filtered[0]);
-          } else {
-            const resolved = resolveGeoLocation(searchQuery.trim());
-            onSelect({ name: resolved.name, geoId: resolved.geoId });
-          }
+          // Typed, but nothing clicked: keep it instead of going back to the old place.
+          chooseFirst();
         }
         setIsOpen(false);
         setIsAddingCustom(false);
@@ -98,20 +88,12 @@ export function LocationCombobox({
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [searchQuery, filtered]);
+  });
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      if (filtered.length > 0) {
-        handleSelect(filtered[0]);
-      } else if (searchQuery.trim()) {
-        const resolved = resolveGeoLocation(searchQuery.trim());
-        onSelect({ name: resolved.name, geoId: resolved.geoId });
-        setIsOpen(false);
-        setIsAddingCustom(false);
-        setSearchQuery("");
-      }
+      if (searchQuery.trim()) chooseFirst();
     } else if (e.key === "Escape") {
       setIsOpen(false);
       setIsAddingCustom(false);
@@ -128,18 +110,16 @@ export function LocationCombobox({
 
   const handleSaveCustomLocation = async () => {
     const trimmedName = customName.trim();
-    let trimmedGeoId = customGeoId.trim();
+    const trimmedGeoId = customGeoId.trim();
 
     if (!trimmedName) {
-      setCustomError("Location name is required.");
+      setCustomError("Type a place first.");
       return;
     }
 
     if (!trimmedGeoId) {
-      const resolved = resolveGeoLocation(trimmedName);
-      if (resolved.geoId) {
-        trimmedGeoId = resolved.geoId;
-      }
+      chooseTyped(trimmedName);
+      return;
     }
 
     setIsSavingCustom(true);
@@ -159,7 +139,7 @@ export function LocationCombobox({
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Failed to save custom location.");
+        throw new Error(data.error || "This place couldn't be saved.");
       }
 
       const newLoc: GeoLocationItem = {
@@ -176,10 +156,43 @@ export function LocationCombobox({
       setIsAddingCustom(false);
       setSearchQuery("");
     } catch (err: any) {
-      setCustomError(err.message || "Failed to save custom location to database.");
+      setCustomError(err.message || "This place couldn't be saved.");
     } finally {
       setIsSavingCustom(false);
     }
+  };
+
+  const placeRow = (loc: GeoLocationItem) => {
+    const isSelected = loc.name.toLowerCase() === selectedLocation.toLowerCase();
+    const showCountry = Boolean(loc.country) && !loc.name.toLowerCase().includes(loc.country.toLowerCase());
+    return (
+      <button
+        key={loc.geo_id || loc.name}
+        type="button"
+        onClick={() => handleSelect(loc)}
+        className={`w-full text-left px-3.5 py-2.5 rounded-lg flex items-center justify-between text-xs transition ${
+          isSelected
+            ? "bg-primary-soft/80 text-primary-soft-foreground font-bold"
+            : "text-foreground-secondary hover:bg-muted hover:text-foreground"
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-6 h-6 rounded-md bg-surface-raised text-muted-foreground flex items-center justify-center shrink-0">
+            {loc.name.includes("Worldwide") ? (
+              <Globe className="w-3.5 h-3.5 text-primary" />
+            ) : (
+              <MapPin className="w-3.5 h-3.5 text-primary" />
+            )}
+          </div>
+          <div className="truncate">
+            <span className="font-semibold block truncate">{loc.name}</span>
+            {showCountry && <span className="text-[10px] text-subtle-foreground block truncate">{loc.country}</span>}
+          </div>
+        </div>
+
+        {isSelected && <Check className="w-4 h-4 text-primary shrink-0 ml-2" />}
+      </button>
+    );
   };
 
   return (
@@ -211,7 +224,7 @@ export function LocationCombobox({
           }}
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
-          placeholder={selectedLocation || "Search country, city, or metro hub..."}
+          placeholder={selectedLocation || "City or country"}
           className="w-full py-2.5 pr-9 text-xs sm:text-sm font-semibold text-foreground bg-transparent focus:outline-none placeholder:text-subtle-foreground"
         />
 
@@ -238,51 +251,20 @@ export function LocationCombobox({
         <div className="absolute z-50 mt-1.5 w-full bg-card border border-border rounded-xl shadow-xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100">
           {!isAddingCustom ? (
             <div className="max-h-64 overflow-y-auto divide-y divide-border/80 p-1">
-              {filtered.length > 0 ? (
-                filtered.map((loc) => {
-                  const isSelected =
-                    loc.name.toLowerCase() === selectedLocation.toLowerCase();
-
-                  return (
-                    <button
-                      key={loc.geo_id || loc.name}
-                      type="button"
-                      onClick={() => handleSelect(loc)}
-                      className={`w-full text-left px-3.5 py-2.5 rounded-lg flex items-center justify-between text-xs transition ${
-                        isSelected
-                          ? "bg-primary-soft/80 text-primary-soft-foreground font-bold"
-                          : "text-foreground-secondary hover:bg-muted hover:text-foreground"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-6 h-6 rounded-md bg-surface-raised text-muted-foreground flex items-center justify-center shrink-0">
-                          {loc.name.includes("Worldwide") ? (
-                            <Globe className="w-3.5 h-3.5 text-primary" />
-                          ) : (
-                            <MapPin className="w-3.5 h-3.5 text-primary" />
-                          )}
-                        </div>
-                        <div className="truncate">
-                          <span className="font-semibold block truncate">
-                            {loc.name}
-                          </span>
-                          <span className="text-[10px] text-subtle-foreground block truncate font-mono">
-                            Geo ID: {loc.geo_id} {loc.entity_type ? `• ${loc.entity_type}` : ""}
-                          </span>
-                        </div>
-                      </div>
-
-                      {isSelected && (
-                        <Check className="w-4 h-4 text-primary shrink-0 ml-2" />
-                      )}
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="p-3 text-center text-xs text-muted-foreground">
-                  No matching presets found.
-                </div>
+              {completions.map(placeRow)}
+              {typed && (
+                <button
+                  type="button"
+                  onClick={() => chooseTyped(typed)}
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg flex items-center gap-2.5 text-xs font-semibold text-foreground-secondary hover:bg-muted hover:text-foreground transition"
+                >
+                  <span className="w-6 h-6 rounded-md bg-surface-raised flex items-center justify-center shrink-0">
+                    <MapPin className="w-3.5 h-3.5 text-primary" />
+                  </span>
+                  <span className="truncate">Use &quot;{typed}&quot;</span>
+                </button>
               )}
+              {mentioned.map(placeRow)}
 
               {/* Custom Location Option */}
               <div className="p-1 border-t border-border">
@@ -292,11 +274,7 @@ export function LocationCombobox({
                   className="w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-bold text-primary hover:bg-primary-soft transition"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
-                  <span>
-                    {searchQuery.trim()
-                      ? `Add "${searchQuery.trim()}" as custom location...`
-                      : "Add new custom location & Geo ID..."}
-                  </span>
+                  <span>Add a place with its LinkedIn ID</span>
                 </button>
               </div>
             </div>
@@ -306,7 +284,7 @@ export function LocationCombobox({
               <div className="flex items-center justify-between pb-2 border-b border-border">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
                   <MapPin className="w-4 h-4 text-primary" />
-                  <span>Add New Custom Location</span>
+                  <span>Add a place</span>
                 </div>
                 <button
                   type="button"
@@ -326,7 +304,7 @@ export function LocationCombobox({
               <div className="space-y-2">
                 <div>
                   <label className="block text-[11px] font-bold text-foreground-secondary">
-                    Location Name
+                    Place
                   </label>
                   <input
                     type="text"
@@ -340,7 +318,7 @@ export function LocationCombobox({
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="block text-[11px] font-bold text-foreground-secondary">
-                      LinkedIn Geo ID
+                      LinkedIn ID (optional)
                     </label>
                     <a
                       href={`https://www.linkedin.com/jobs/search/?keywords=developer&location=${encodeURIComponent(
@@ -362,7 +340,7 @@ export function LocationCombobox({
                     className="w-full mt-1 px-3 py-1.5 text-xs font-mono bg-card border border-border-strong rounded-lg focus:outline-none focus:ring-2 focus:ring-primary text-foreground"
                   />
                   <p className="text-[10px] text-muted-foreground mt-1">
-                    Copy the numeric value after <code>geoId=</code> in your LinkedIn search URL.
+                    Only needed when LinkedIn shows jobs from the wrong place. It&apos;s the number after <code>geoId=</code> in the address of a LinkedIn search.
                   </p>
                 </div>
               </div>
@@ -377,17 +355,17 @@ export function LocationCombobox({
                 </button>
                 <button
                   type="button"
-                  disabled={isSavingCustom || !customName.trim() || !customGeoId.trim()}
+                  disabled={isSavingCustom || !customName.trim()}
                   onClick={handleSaveCustomLocation}
                   className="px-4 py-1.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold rounded-lg transition flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {isSavingCustom ? (
                     <>
                       <Loader2 className="w-3 h-3 animate-spin" />
-                      <span>Saving to DB...</span>
+                      <span>Saving...</span>
                     </>
                   ) : (
-                    <span>Save & Select</span>
+                    <span>Save</span>
                   )}
                 </button>
               </div>
