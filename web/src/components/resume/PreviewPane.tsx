@@ -43,6 +43,7 @@ export default function PreviewPane({
   const [fitScale, setFitScale] = useState(1);
   const [pageCount, setPageCount] = useState(1);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [unprintable, setUnprintable] = useState("");
   const viewportRef = useRef<HTMLDivElement>(null);
   const scale = Number((fitScale * zoom).toFixed(3));
 
@@ -147,6 +148,18 @@ export default function PreviewPane({
         </div>
       </div>
 
+      {unprintable && (
+        <p
+          role="status"
+          className="shrink-0 flex items-center gap-1.5 border-b border-warning-border bg-warning-soft px-3 py-1.5 text-xs text-warning-soft-foreground"
+        >
+          <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 break-words">
+            The PDF can&apos;t show: {Array.from(unprintable).join(" ")}
+          </span>
+        </p>
+      )}
+
       <div ref={viewportRef} className="flex-1 min-h-0 overflow-auto custom-scrollbar p-4 sm:p-6">
         <div className="mx-auto w-fit">
           {renderBody ? (
@@ -158,6 +171,7 @@ export default function PreviewPane({
               scale={scale}
               onPageCountChange={setPageCount}
               onSyncingChange={setIsSyncing}
+              onUnprintableChange={setUnprintable}
               onPdfReady={onPdfReady}
             />
           )}

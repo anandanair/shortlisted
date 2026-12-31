@@ -2,6 +2,7 @@ import PDFDocument from "pdfkit";
 import { CustomSection, Links, Resume, ResumeThemeConfig } from "@/types";
 import { DEFAULT_THEME_CONFIG } from "@/lib/resume-presets";
 import { registerPdfFontFamily, type PdfFontSet } from "@/lib/pdf-fonts";
+import { installPdfTextFallback } from "@/lib/pdf-text";
 import {
   applyHeadingCase,
   applyNameCase,
@@ -1170,6 +1171,8 @@ function drawDocumentHeader(
 export interface PdfBufferWithMeta {
   buffer: Buffer;
   pageCount: number;
+  /** Characters no resume font has. The PDF shows "?" for them, or leaves emoji out. */
+  unprintable: string[];
 }
 
 export async function buildPdfBufferWithMeta(
@@ -1196,6 +1199,7 @@ export async function buildPdfBufferWithMeta(
     bufferPages: true,
   });
 
+  const unprintable = installPdfTextFallback(doc);
   const bodyFonts = registerPdfFontFamily(doc, theme.bodyFont);
   const headingFonts =
     theme.headingFont === theme.bodyFont
@@ -1300,7 +1304,7 @@ export async function buildPdfBufferWithMeta(
   const pageCount = doc.bufferedPageRange()?.count || 1;
   doc.end();
   const buffer = await pdfPromise;
-  return { buffer, pageCount };
+  return { buffer, pageCount, unprintable: [...unprintable] };
 }
 
 export async function buildPdfBuffer(
@@ -1355,6 +1359,7 @@ export async function buildCoverLetterPdfBuffer(
     bufferPages: true,
   });
 
+  installPdfTextFallback(doc);
   const bodyFonts = registerPdfFontFamily(doc, theme.bodyFont);
   const headingFonts =
     theme.headingFont === theme.bodyFont
