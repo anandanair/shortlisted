@@ -5,7 +5,7 @@ These notes are written for people who use Shortlisted. They become the GitHub R
 ## How it works
 
 1. **While you work on a branch**, keep one notes fragment: `release-notes/next/<branch-name>.md`, with slashes turned into dashes (`fix/login-loop` → `fix-login-loop.md`). Update it as the branch grows.
-2. **When a release is published**, CI (`web/scripts/release-notes.ts`) merges every fragment in `next/` into one set of notes. It uses them as the GitHub Release, then files them as `release-notes/<version>.md` on `main` and empties `next/`.
+2. **When a release is published**, CI (`web/scripts/release-notes.ts`) merges every fragment in `next/` into one set of notes. It uses them as the GitHub Release, then opens a pull request that files them as `release-notes/<version>.md` and empties `next/`. Merge it before the next release.
 3. **In the app**, `/whats-new` shows notes from this folder for installed versions and from GitHub for versions not installed yet. In development, the current fragments show as "Next release".
 
 A release with no fragments falls back to its `CHANGELOG.md` section, cleaned up automatically.

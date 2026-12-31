@@ -73,12 +73,15 @@ jobs:
             --notes-file /tmp/release-notes.md
 
       # File this release's notes fragments (release-notes/next/*.md) under
-      # release-notes/<version>.md on main, so the next release starts empty.
-      # If main is protected against bot pushes, this step fails: move the
-      # fragments by hand with `npx tsx web/scripts/release-notes.ts <version> --finalize`.
-      - name: File notes fragments under the released version
+      # release-notes/<version>.md, so the next release starts empty. main only accepts
+      # pull requests, so this opens one for the maintainer to merge.
+      # Never blocks the installers: if it fails, move the fragments by hand on a branch with
+      # `npx tsx web/scripts/release-notes.ts <version> --finalize`.
+      - name: Open a pull request that files the notes fragments
         if: ${{ steps.release.outputs.release_created }}
+        continue-on-error: true
         env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
@@ -86,15 +89,22 @@ jobs:
             echo "No notes fragments to file."
             exit 0
           fi
+          BRANCH="chore/release-notes-v$VERSION"
+          TITLE="chore(release-notes): file notes for v$VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git stash push --include-untracked -- release-notes
           git fetch origin main
-          git checkout -B main origin/main
+          git checkout -B "$BRANCH" origin/main
           git stash pop
           git add -A release-notes
-          git commit -m "chore(release-notes): file notes for v$VERSION"
-          git push origin main
+          git commit -m "$TITLE"
+          # --force: a rerun of this job replaces the branch of the first try.
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" \
+              --body "Moves the notes of v$VERSION out of \`release-notes/next/\`. Merge it before the next release, or these notes appear in that one again."
+          fi
 
   build-release-assets:
     needs: release-please
