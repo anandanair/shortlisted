@@ -433,7 +433,7 @@ npm run parse-resume     # Parse master resume.pdf into base_resume table
 
 ---
 
-10. **Testing & CI**: `.github/workflows/ci.yml` runs typecheck, lint, Vitest and `next build` on every PR and push to `main`. Add a `*.test.ts` next to any pure logic you change (schedule, scoring, geo resolution, guards). Location aliases of 3 chars or fewer match only exactly, and title/query matching is whole-word (`hasWordBoundaryMatch` in `scraper/word-match.ts`).
+10. **Testing & CI**: `.github/workflows/ci.yml` runs typecheck, lint, Vitest and `next build` on every PR and push to `main` and `next` (finished work that isn't released yet; see `docs/WORK-QUEUE.md`). Add a `*.test.ts` next to any pure logic you change (schedule, scoring, geo resolution, guards). Location aliases of 3 chars or fewer match only exactly, and title/query matching is whole-word (`hasWordBoundaryMatch` in `scraper/word-match.ts`).
 
 ## 10. Synchronization & Migration Architecture
 
