@@ -25,6 +25,7 @@ describe("currencyOfPlace", () => {
   it.each([
     ["London, Ontario", "CAD"],
     ["Paris, Texas", "USD"],
+    ["New London", "USD"],
     ["Sydney, New South Wales", "AUD"],
     ["Belfast, Northern Ireland", "GBP"],
     ["Newark, New Jersey", "USD"],
