@@ -6,9 +6,10 @@ import { loadTermRuns } from "@/lib/plan/term-runs";
 import { sanitizePlan } from "@/lib/plan/validate";
 import { withLinkedInPause } from "@/lib/scraper/linkedin-pause";
 import { setLinkedInClientForTests } from "@/lib/scraper/linkedin-transport";
+import { JOB_SOURCES } from "@/lib/scraper/sources";
+import { remoteOkLists } from "@/lib/scraper/sources/remote-ok";
 import { DEFAULT_CAREERS_FUTURE_CONFIG, DEFAULT_LINKEDIN_CONFIG, getExistingJobsCache } from "@/lib/scraper/supabase-utils";
 import { certainNo } from "./certain-no";
-import { findCareersFuture, findCompanyPages, findLinkedIn, findRemoteOk, remoteOkLists } from "./find";
 import { openTestDb } from "./test-db";
 
 let db: PGlite;
@@ -25,6 +26,8 @@ const plan = sanitizePlan({
   avoidSkills: ["Java"],
   companies: ["bigco", "nobody"],
 });
+
+const context = () => ({ supabase, plan, linkedinConfig: DEFAULT_LINKEDIN_CONFIG, careersFutureConfig: DEFAULT_CAREERS_FUTURE_CONFIG });
 
 beforeAll(async () => {
   ({ db, supabase } = await openTestDb());
@@ -98,7 +101,7 @@ describe("LinkedIn", () => {
   }
   const find = (words: string[]) =>
     withLinkedInPause(supabase, undefined, (guard) =>
-      findLinkedIn({ supabase, plan }, words, { config: DEFAULT_LINKEDIN_CONFIG, lookbacks: {}, guard })
+      JOB_SOURCES.linkedin.find({ ...context(), linkedin: { guard, lookbacks: {} } }, words)
     );
 
   it("reads up to 3 pages a word, and stops at a page with nothing new", async () => {
@@ -172,7 +175,7 @@ describe("MyCareersFuture", () => {
     });
     return calls;
   }
-  const find = (words: string[]) => findCareersFuture({ supabase, plan }, words, DEFAULT_CAREERS_FUTURE_CONFIG);
+  const find = (words: string[]) => JOB_SOURCES.careers_future.find(context(), words);
 
   it("reads the newest 200 at most, and one page when nothing is new", async () => {
     const calls = careersFuture((_, page, i) => `cf-${page}-${i}`);
@@ -199,7 +202,7 @@ it("RemoteOK: reads the newest jobs and the plan's tags, with their text", async
     calls.push(tag);
     return lists[tag] ? json(lists[tag]) : json({}, 429);
   });
-  const result = await findRemoteOk({ supabase, plan }, [...remoteOkLists(plan).keys()]);
+  const result = await JOB_SOURCES.remote_ok.find(context(), [...remoteOkLists(plan).keys()]);
   expect(calls).toEqual(["", "medical", "clinic", "health"]);
   expect(result).toMatchObject({ added: 2, inQueue: 1, finished: ["newest", "medical", "health"], unfinished: ["clinic"] });
   expect(await rows()).toMatchObject([
@@ -214,7 +217,7 @@ it("company pages: queues every job without its text", async () => {
       ? json(Array.from({ length: 450 }, (_, i) => ({ id: `x${i}`, text: `Office Cook ${i}`, categories: { location: "Leeds" }, description: "<p>Long</p>" })))
       : json({}, 404)
   );
-  expect(await findCompanyPages({ supabase, plan }, plan.companies)).toMatchObject({ added: 450, finished: ["bigco"], unfinished: ["nobody"] });
+  expect(await JOB_SOURCES.ats.find(context(), plan.companies)).toMatchObject({ added: 450, finished: ["bigco"], unfinished: ["nobody"] });
   const stored = await rows();
   expect(stored).toHaveLength(450);
   expect(stored[0]).toMatchObject({ listing_id: "lever_bigco_x0", source: "lever", search_words: [], has_text: false });

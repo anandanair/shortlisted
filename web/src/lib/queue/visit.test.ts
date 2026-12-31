@@ -8,7 +8,7 @@ import { sanitizePlan } from "@/lib/plan/validate";
 import { setLinkedInClientForTests } from "@/lib/scraper/linkedin-transport";
 import { getExistingJobsCache } from "@/lib/scraper/supabase-utils";
 import { SorterError, type Sorter, type SorterAnswers, type SorterQuestions } from "@/lib/sorter";
-import { companyPageId } from "./read";
+import { companyPageId } from "@/lib/scraper/sources/company-pages";
 import { NO_PLACE } from "./sort";
 import { openTestDb } from "./test-db";
 import type { QueueRow } from "./types";

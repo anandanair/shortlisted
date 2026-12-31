@@ -5,13 +5,14 @@ import { loadTermRuns } from "@/lib/plan/term-runs";
 import { enabledDirections, type PlanSourceId, type SearchPlan } from "@/lib/plan/types";
 import { getZonedParts, normalizeTimezone } from "@/lib/schedule-utils";
 import { scoreFromAnswers } from "@/lib/scoring/from-answers";
+import { JOB_SOURCES } from "@/lib/scraper/sources";
 import { withLinkedInPause } from "@/lib/scraper/linkedin-pause";
 import type { LinkedInRunGuard } from "@/lib/scraper/linkedin-transport";
 import { loadBaseResumeForScraper, loadScraperSettings, type LoadedScraperSettings } from "@/lib/scraper/supabase-utils";
 import type { ScrapedJob } from "@/lib/scraper/types";
 import { loadSorter, personText, postQuestions, SorterError, type Sorter, type SorterSettings } from "@/lib/sorter";
 import type { Resume } from "@/types";
-import { findCareersFuture, findCompanyPages, findLinkedIn, findRemoteOk, remoteOkLists, type FindContext, type FindResult } from "./find";
+import type { FindContext, FindResult } from "./find";
 import { timeFor, type WorkLeft } from "./eta";
 import { linkedInLimitFor, localDay, noteLinkedInPushBack } from "./linkedin-limit";
 import { pickNext } from "./next";
@@ -164,7 +165,8 @@ class Visit {
     this.sites = options.afterQuick && sites.length > 1 ? sites.filter((site) => site !== "linkedin") : sites;
     this.goals = dailyGoals(sites, context.daily);
     this.tracker = new VisitTracker(this.sites, this.quick ? this.sites.length * QUICK_POSTS : 0, options.onProgress);
-    this.find = { supabase, plan: context.plan };
+    const { linkedinConfig, careersFutureConfig } = context.settings;
+    this.find = { supabase, plan: context.plan, linkedinConfig, careersFutureConfig };
     const linkedIn = this.sites.includes("linkedin");
     const easy = this.sites.filter((site) => site !== "linkedin").length;
     this.work = {
@@ -226,26 +228,12 @@ class Visit {
   // ---- Searching ----
 
   private async searchEasySites(): Promise<void> {
-    const notToday = (runs: TermRuns, names: string[]) => names.filter((name) => (runs.get(name.trim().toLowerCase()) ?? 0) < this.dayStart);
-    const { plan, settings } = this.context;
-    const search: Partial<Record<PlanSourceId, () => Promise<FindResult | null>>> = {
-      careers_future: async () => {
-        const { due } = wordsDueToday(plan, await this.termRuns("careers_future"), this.dayStart);
-        return due.length ? findCareersFuture(this.find, this.quick ? due.slice(0, QUICK_WORDS) : due, settings.careersFutureConfig) : null;
-      },
-      remote_ok: async () => {
-        const due = notToday(await this.termRuns("remote_ok"), [...remoteOkLists(plan).keys()]);
-        return due.length ? findRemoteOk(this.find, due) : null;
-      },
-      ats: async () => {
-        const due = notToday(await this.termRuns("ats"), plan.companies);
-        return due.length ? findCompanyPages(this.find, due) : null;
-      },
-    };
     for (const site of this.sites) {
       if (site === "linkedin" || !this.timeLeft) continue;
       this.tracker.working(site, "Looking for new jobs");
-      const result = await search[site]?.();
+      const source = JOB_SOURCES[site];
+      const due = source.due({ plan: this.context.plan, runs: await this.termRuns(site), dayStart: this.dayStart, quick: this.quick });
+      const result = due.length ? await source.find(this.find, due) : null;
       this.expect({ easySites: Math.max(0, this.work.easySites - 1) });
       if (!result) continue;
       this.summary.searches[site] = result;
@@ -270,7 +258,7 @@ class Visit {
       words.map((word) => [word.toLowerCase(), lookbackFor(config.jobPostingDate, runs.get(word.toLowerCase()), this.now().getTime())])
     );
     await linkedInLimitFor(this.supabase, this.day); // starts the day, so that a push back counts for today
-    const result = await this.onLinkedIn((guard) => findLinkedIn(this.find, words, { config, lookbacks, guard }));
+    const result = await this.onLinkedIn((guard) => JOB_SOURCES.linkedin.find({ ...this.find, linkedin: { guard, lookbacks } }, words));
     this.expect({ words: 0, ...(this.linkedInDone ? { pages: 0 } : {}) });
     if (!result) return;
     this.summary.searches.linkedin = result;

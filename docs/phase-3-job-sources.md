@@ -12,7 +12,7 @@ A run takes the first step that isn't ticked. Tick a step in the same commit tha
 
 - [x] 0. Plan and samples
 - [x] 1. One list of job sites
-- [ ] 2. Today's sites behind `JobSource`
+- [x] 2. Today's sites behind `JobSource`
 - [ ] 3. Descriptions and the JSON reader
 - [ ] 4. RemoteOK as a description
 - [ ] 5. The RSS reader
@@ -28,7 +28,7 @@ None. A run that meets a decision this plan doesn't cover writes it here, with i
 
 ### Run in progress
 
-2026-12-31T01:33Z
+2026-12-31T01:37Z
 
 ### Run log
 
