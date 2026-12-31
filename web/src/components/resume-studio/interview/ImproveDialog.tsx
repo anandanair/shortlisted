@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { plainButton, primaryButton, quietButton } from "@/components/plan/buttons";
@@ -23,6 +23,9 @@ const THINKING: Record<Wanted, string[]> = {
   ask: ["Reading what you wrote…", "Picking the next question…"],
   draft: ["Going through your answers…", "Writing the draft…"],
 };
+
+/** On a phone the end of the form is out of sight. */
+const showIt = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
 /** What an entry needs before the AI can ask about it. */
 export const NAME_FIRST = { experience: "Add a job title or company first.", project: "Add a project name first." };
@@ -104,10 +107,23 @@ function Steps({
     here.current?.focus({ preventScroll: true });
   }, [view]);
 
-  const change = (changes: Partial<ResumeInterview>) => putInterview({ ...interview, ...changes });
-  const go = (next: ResumeInterview, wanted: Wanted) => goOn(next, resume, wanted);
+  // In the dialog, not as a toast: on a phone that would cover the buttons.
+  const [missing, setMissing] = useState("");
+  const missingNote = missing && (
+    <p ref={showIt} role="alert" className="text-xs font-medium text-danger">
+      {missing}
+    </p>
+  );
+  const change = (changes: Partial<ResumeInterview>) => {
+    setMissing("");
+    putInterview({ ...interview, ...changes });
+  };
+  const go = (next: ResumeInterview, wanted: Wanted) => {
+    setMissing("");
+    return goOn(next, resume, wanted);
+  };
   const draftIt = (next: ResumeInterview) => {
-    if (form && !saidSomething(next)) toast.info("Answer a question or paste something first.");
+    if (form && !saidSomething(next)) setMissing("Answer a question or paste something first.");
     else void go(next, "draft");
   };
 
@@ -178,7 +194,7 @@ function Steps({
     const over = material.length > LIMITS.material;
     const start = (wanted: Wanted) => {
       const next = { ...interview, started: true };
-      if (!name) toast.info(NAME_FIRST[kind]);
+      if (!name) setMissing(NAME_FIRST[kind]);
       else if (wanted === "draft") draftIt(next);
       else void go(next, "ask");
     };
@@ -221,6 +237,7 @@ function Steps({
             </p>
           )}
         </div>
+        {missingNote}
       </div>,
       <>
         <button type="button" className={plainButton} disabled={over} onClick={() => start("draft")}>
@@ -241,14 +258,17 @@ function Steps({
     return frame(
       title,
       talk(
-        <QuestionCard
-          key={turns.length}
-          question={question}
-          answer={sent}
-          maxLength={LIMITS.answer}
-          onChange={({ choices, text }) => change({ answer: { choices, text } })}
-          onSubmit={submit}
-        />
+        <div className="space-y-3">
+          <QuestionCard
+            key={turns.length}
+            question={question}
+            answer={sent}
+            maxLength={LIMITS.answer}
+            onChange={({ choices, text }) => change({ answer: { choices, text } })}
+            onSubmit={submit}
+          />
+          {missingNote}
+        </div>
       ),
       <>
         {draftNow(hasAnswer(sent) ? withAnswer(interview) : { ...interview, turns: withoutOpenQuestion(turns) })}
@@ -268,7 +288,7 @@ function Steps({
       title,
       talk(
         <p className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-foreground-secondary">
-          {failed ? `${failed} Your answers are kept.` : "Ready to go on where you stopped."}
+          {missing || (failed ? `${failed} Your answers are kept.` : "Ready to go on where you stopped.")}
         </p>
       ),
       <>
