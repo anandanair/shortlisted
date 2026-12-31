@@ -6,7 +6,7 @@ import { payText } from "@/lib/plan/diff";
 import type { InterviewAnswer, InterviewTurn, PlanBasics } from "@/lib/plan/interview/types";
 import { JOB_TYPE_LABELS, WORK_MODE_LABELS } from "@/lib/plan/labels";
 
-const answerText = (a: InterviewAnswer): string => (a.skipped ? "No preference" : [...a.choices, a.text].filter(Boolean).join(" · "));
+const answerText = (a: InterviewAnswer, skipped = "No preference"): string => (a.skipped ? skipped : [...a.choices, a.text].filter(Boolean).join(" · "));
 
 export const basicsSummary = (b: PlanBasics): string =>
   [
@@ -52,6 +52,7 @@ export function Conversation({
   onChange,
   editing,
   editor,
+  skippedText,
 }: {
   /** The facts from before the questions, as the first row. */
   basics?: PlanBasics;
@@ -62,6 +63,8 @@ export function Conversation({
   /** The answer being changed. The editor takes its place. */
   editing: number | null;
   editor: ReactNode;
+  /** What a question without an answer says. */
+  skippedText?: string;
 }) {
   return (
     <ol className="space-y-4">
@@ -73,7 +76,7 @@ export function Conversation({
           <Row
             key={at}
             label={t.question?.text ?? "You said"}
-            text={answerText(t.answer) || "Check my plan against my new resume."}
+            text={answerText(t.answer, skippedText) || "Check my plan against my new resume."}
             onChange={canChange(at) ? () => onChange(at) : undefined}
           />
         );
