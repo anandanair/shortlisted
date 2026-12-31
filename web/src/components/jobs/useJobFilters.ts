@@ -2,15 +2,12 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { SITES, type Site } from "@/lib/scraper/sources/registry";
+import { isFeed, SITES } from "@/lib/scraper/sources/registry";
 
 export interface FilterOption {
   value: string;
   label: string;
 }
-
-/** Sites that only offer lists of their newest jobs come last. */
-const isFeed = (site: Site) => site.searchedBy === "tags";
 
 export const PROVIDER_OPTIONS: FilterOption[] = [
   { value: "all", label: "All sources" },

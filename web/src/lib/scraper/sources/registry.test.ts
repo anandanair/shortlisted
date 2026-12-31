@@ -38,9 +38,11 @@ describe("every site", () => {
   });
 });
 
-it("imports nothing, because client components use it", () => {
-  const code = readFileSync(path.join(__dirname, "registry.ts"), "utf8");
-  expect(code).not.toMatch(/^\s*(import|export .* from)\b|\bimport\(|\brequire\(/m);
+it("imports only descriptions, because client components use it", () => {
+  const imports = (file: string) =>
+    [...readFileSync(path.join(__dirname, file), "utf8").matchAll(/^(?!import type).*(?:\bfrom |\bimport\(|\brequire\()"([^"]+)"/gm)].map((m) => m[1]);
+  expect(imports("registry.ts")).toEqual(["./definitions"]);
+  expect(imports("definitions/index.ts").every((name) => name.endsWith(".json"))).toBe(true);
 });
 
 it("keeps the values saved in the database", () => {
@@ -89,6 +91,7 @@ it("links to a job saved without a link", () => {
   const link = (provider: string | undefined, application_url?: string) => jobFormUrl({ job_id: "a$&1", provider, application_url } as Parameters<typeof jobFormUrl>[0]);
   expect(link("careers_future")).toBe("https://www.mycareersfuture.gov.sg/job/a$&1");
   expect(link("remote_ok")).toBe("https://remoteok.com/remote-jobs/a$&1");
+  expect(jobFormUrl({ job_id: "remoteok_1003", provider: "remote_ok" } as Parameters<typeof jobFormUrl>[0])).toBe("https://remoteok.com/remote-jobs/1003");
   expect(link(undefined)).toBe("https://www.linkedin.com/jobs/view/a$&1");
   expect(link("lever")).toBe("https://www.linkedin.com/jobs/view/a$&1");
   expect(link("lever", "https://jobs.lever.co/x")).toBe("https://jobs.lever.co/x");

@@ -20,7 +20,7 @@ export interface ValueRule {
   as?: Conversion;
   /** Other words for the site's values. A value that isn't listed is unknown. */
   map?: Record<string, string>;
-  /** Used when the value is unknown. The text and the link may name {id}, {title} and {company}. */
+  /** Used when the value is unknown. The link may name {id}, the text also {title} and {company}. */
   default?: string;
 }
 
@@ -82,14 +82,14 @@ export class DefinitionError extends Error {
 }
 
 /** What each field of a job can be. The first is used when the rule doesn't say. */
-const JOB_FIELDS: Record<keyof JobRules, { as: Conversion[]; required?: boolean; oneOf?: string[]; placeholders?: boolean }> = {
+const JOB_FIELDS: Record<keyof JobRules, { as: Conversion[]; required?: boolean; oneOf?: string[]; names?: string[] }> = {
   id: { as: ["text"], required: true },
   title: { as: ["text"], required: true },
   company: { as: ["text"], required: true },
   location: { as: ["text"] },
-  url: { as: ["text"], placeholders: true },
+  url: { as: ["text"], names: ["id"] },
   postedAt: { as: ["date", "unix_seconds"] },
-  description: { as: ["text", "html"], placeholders: true },
+  description: { as: ["text", "html"], names: ["id", "title", "company"] },
   workplace: { as: ["text"], oneOf: WORKPLACES },
   salaryMin: { as: ["number"] },
   salaryMax: { as: ["number"] },
@@ -212,7 +212,7 @@ export function definitionProblems(raw: unknown): string[] {
       if (field.oneOf) for (const word of words) if (!field.oneOf.includes(word as string)) say(where, `${JSON.stringify(word)} must be ${field.oneOf.join(", ")}`);
       if ((field.as[0] === "number" || field.as[0] === "date") && words.length > 0) say(where, "can't have a map or a default");
       for (const used of placeholders(String(rule.default ?? ""))) {
-        if (!field.placeholders || !["id", "title", "company"].includes(used)) say(`${where}.default`, `{${used}} can't be used here`);
+        if (!field.names?.includes(used)) say(`${where}.default`, `{${used}} can't be used here`);
       }
     }
   }

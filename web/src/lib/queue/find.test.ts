@@ -7,7 +7,6 @@ import { sanitizePlan } from "@/lib/plan/validate";
 import { withLinkedInPause } from "@/lib/scraper/linkedin-pause";
 import { setLinkedInClientForTests } from "@/lib/scraper/linkedin-transport";
 import { JOB_SOURCES } from "@/lib/scraper/sources";
-import { remoteOkLists } from "@/lib/scraper/sources/remote-ok";
 import { DEFAULT_CAREERS_FUTURE_CONFIG, DEFAULT_LINKEDIN_CONFIG, getExistingJobsCache } from "@/lib/scraper/supabase-utils";
 import { certainNo } from "./certain-no";
 import { openTestDb } from "./test-db";
@@ -202,7 +201,7 @@ it("RemoteOK: reads the newest jobs and the plan's tags, with their text", async
     calls.push(tag);
     return lists[tag] ? json(lists[tag]) : json({}, 429);
   });
-  const result = await JOB_SOURCES.remote_ok.find(context(), [...remoteOkLists(plan).keys()]);
+  const result = await JOB_SOURCES.remote_ok.find(context(), JOB_SOURCES.remote_ok.due({ plan, runs: new Map(), dayStart: 1, quick: false }));
   expect(calls).toEqual(["", "medical", "clinic", "health"]);
   expect(result).toMatchObject({ added: 2, inQueue: 1, finished: ["newest", "medical", "health"], unfinished: ["clinic"] });
   expect(await rows()).toMatchObject([

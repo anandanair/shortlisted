@@ -1,6 +1,9 @@
+import { DEFINED_SITES, DEFINITIONS, type DefinedSiteId } from "./definitions";
+
 /**
  * The job sites Shortlisted knows, and everything the app says about them. Every list of sites,
- * type and label comes from here. Client components use it too, so it must not import anything.
+ * type and label comes from here. Client components use it too, so it must not import any code
+ * that fetches.
  */
 
 interface SiteInfo {
@@ -13,21 +16,22 @@ interface SiteInfo {
   reason: string;
   /** Shown instead while it is switched off. */
   offReason?: string;
-  /** What is searched for: the plan's search words, its tags or its companies. */
-  searchedBy: "words" | "tags" | "companies";
+  /** What is searched for: the plan's search words, its tags or its companies, or nothing (only the newest jobs). */
+  searchedBy: "words" | "tags" | "companies" | "nothing";
   /** Only searched in the user's own place. The other sites list jobs from everywhere. */
   byPlace: boolean;
   /** What `job_queue.source` and `jobs.provider` say for its jobs. Never change one. */
   sources: readonly { id: string; name: string }[];
   /** A job's page, for jobs saved without a link. */
   jobPage?: string;
+  /** What `job_id` has in front of the site's own id. */
+  idPrefix?: string;
 }
 
 /** progress: a search's live progress, goals and the report. job: the job page. firstJobs: the first search. counts and stats: Analytics. */
 type NamePlace = "progress" | "job" | "firstJobs" | "counts" | "stats";
 
-/** In the order the plan shows them. */
-const LIST = [
+const SEARCHED = [
   {
     id: "linkedin",
     name: "LinkedIn",
@@ -47,16 +51,9 @@ const LIST = [
     sources: [{ id: "careers_future", name: "MyCareersFuture" }],
     jobPage: "https://www.mycareersfuture.gov.sg/job/{id}",
   },
-  {
-    id: "remote_ok",
-    name: "RemoteOK",
-    reason: "Remote jobs from around the world",
-    offReason: "Only has remote jobs, mostly in tech and online work",
-    searchedBy: "tags",
-    byPlace: false,
-    sources: [{ id: "remote_ok", name: "RemoteOK" }],
-    jobPage: "https://remoteok.com/remote-jobs/{id}",
-  },
+] as const satisfies readonly SiteInfo[];
+
+const COMPANY_PAGES = [
   {
     id: "ats",
     name: "Company career pages",
@@ -73,11 +70,28 @@ const LIST = [
   },
 ] as const satisfies readonly SiteInfo[];
 
-export type SiteId = (typeof LIST)[number]["id"];
-export type SiteSource = (typeof LIST)[number]["sources"][number]["id"];
+export type SiteId = (typeof SEARCHED)[number]["id"] | DefinedSiteId | (typeof COMPANY_PAGES)[number]["id"];
+export type SiteSource = (typeof SEARCHED)[number]["sources"][number]["id"] | DefinedSiteId | (typeof COMPANY_PAGES)[number]["sources"][number]["id"];
 export type Site = Omit<SiteInfo, "id" | "sources"> & { id: SiteId; sources: readonly { id: SiteSource; name: string }[] };
 
-export const SITES: readonly Site[] = LIST;
+/** A site that is described as data. */
+function described(id: DefinedSiteId): Site {
+  const { name, reason, offReason, lists, job, idPrefix } = DEFINITIONS[id];
+  return {
+    id,
+    name,
+    reason,
+    offReason,
+    searchedBy: lists.some((list) => list.maxTags) ? "tags" : "nothing",
+    byPlace: false,
+    sources: [{ id, name }],
+    jobPage: job.url?.default,
+    idPrefix,
+  };
+}
+
+/** In the order the plan shows them. */
+export const SITES: readonly Site[] = [...SEARCHED, ...DEFINED_SITES.map(described), ...COMPANY_PAGES];
 export const SITE_IDS: readonly SiteId[] = SITES.map((site) => site.id);
 
 /** One value per site. */
@@ -89,3 +103,10 @@ export const siteOfSource = (source: string | null | undefined): Site | undefine
   SITES.find((site) => site.sources.some(({ id }) => id === source));
 
 export const siteName = (site: Site, place?: NamePlace): string => (place && site.names?.[place]) || site.name;
+
+/** It only offers lists of its newest jobs, without a search. */
+export const isFeed = (site: Site): boolean => site.searchedBy === "tags" || site.searchedBy === "nothing";
+
+/** A job's page, worked out from its id. */
+export const jobPageOf = (site: Site, jobId: string): string | null =>
+  site.jobPage?.replace("{id}", () => (site.idPrefix && jobId.startsWith(site.idPrefix) ? jobId.slice(site.idPrefix.length) : jobId)) ?? null;
