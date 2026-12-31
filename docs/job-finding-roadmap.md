@@ -133,11 +133,12 @@ Phase 2 is built on `feat/search-plan` in its own worktree with its own data fol
 
 ## Phase 3: Sources as data (in the app)
 
-- [ ] `JobSource` interface (search, detail, a fixed result shape, unknown values empty), with today's sources moved behind it (S1)
-- [ ] A generic reader for source definitions: JSON API, RSS/feed, `JobPosting` structured data, CSS selectors
-- [ ] Add Arbeitnow as the first source that is only a definition
-- [ ] Source health: flag a source that suddenly returns nothing or broken data, with one probe before calling it broken (S5)
-- [ ] Each job records which source definition and version found it
+> Decisions and steps, agreed 2026-12-31: [phase-3-job-sources.md](phase-3-job-sources.md). It wins where the list below says something else.
+
+- [x] `JobSource` interface (search, detail, a fixed result shape, unknown values empty), with today's sources moved behind it (S1)
+- [x] A generic reader for source definitions: JSON and RSS. `JobPosting` structured data and CSS selectors moved to Phase 4
+- [x] Add Arbeitnow as a definition, and turn RemoteOK into one (We Work Remotely is left out for now)
+- [x] Source health: flag a source that suddenly returns nothing or broken data, with one probe before calling it broken (S5)
 
 **Done when:** adding a new readable board means adding a definition, not writing code.
 
@@ -152,6 +153,8 @@ The index lists **where jobs live**, never the postings themselves. Repo name to
 - [ ] Per-country reviewers (CODEOWNERS)
 - [ ] Release workflow publishes `catalog.json`
 - [ ] Nightly probe marks broken entries (never deletes them)
+- [ ] The reader also handles `JobPosting` structured data and CSS selectors (from Phase 3)
+- [ ] Each job records which source definition and version found it (from Phase 3)
 - [ ] App: download the catalog weekly, bundle a small snapshot for first run and offline use, accept schema 1.x only
 - [ ] The plan picks sources from the catalog by country, field, language and access quality
 - [ ] `browser_only` boards (login or no automated reading allowed) appear as one-click search links

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SearchPlan } from "@/lib/plan/types";
+import { SITES } from "@/lib/scraper/sources/registry";
 import { personText, whereText, type Sorter, type SorterError } from "@/lib/sorter";
 import type { Resume } from "@/types";
 import { inWrongPlace, UNKNOWN_PLACE } from "./next";
@@ -11,7 +12,7 @@ import type { WaitingJob } from "./types";
 const CHUNK = 400;
 
 /** These sites are searched in the user's own place. The others list jobs from everywhere. */
-const SEARCHED_BY_PLACE = new Set<WaitingJob["source"]>(["linkedin", "careers_future"]);
+const SEARCHED_BY_PLACE = new Set<WaitingJob["source"]>(SITES.filter((site) => site.byPlace).flatMap((site) => SITE_SOURCES[site.id]));
 
 /** What sites write when they give no place. */
 export const NO_PLACE = /^[\s.–—-]*(n[/.]?a|none|tbd|tba|unknown|not (specified|available|applicable))?[\s.–—-]*$/i;

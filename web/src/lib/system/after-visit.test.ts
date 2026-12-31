@@ -2,7 +2,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openTestDb } from "@/lib/queue/test-db";
-import { alreadyReported, closedJobsCheckDue, tailoringDue } from "./after-visit";
+import { alreadyReported, closedJobsCheckDue, tailoringDue, toTell } from "./after-visit";
 
 let db: PGlite;
 let supabase: SupabaseClient;
@@ -76,5 +76,13 @@ describe("a visit that did nothing", () => {
     expect(await alreadyReported(supabase, ["No key.", "Blocked."], "UTC", now)).toBe(false);
     // It works again: that is news, and the status line reads it.
     expect(await alreadyReported(supabase, [], "UTC", now)).toBe(false);
+  });
+
+  it("is worth storing for a site that stopped working, once", async () => {
+    const visit = { problems: ["No key."], brokenSites: [{ site: "arbeitnow", kind: "not_found" }] };
+    await told(["No key."]);
+    expect(await alreadyReported(supabase, toTell(visit), "UTC", now)).toBe(false);
+    await run("visit", "2026-12-26T16:30:00Z", "success", { visit });
+    expect(await alreadyReported(supabase, toTell(visit), "UTC", now)).toBe(true);
   });
 });

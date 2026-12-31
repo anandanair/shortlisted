@@ -4,7 +4,7 @@ import { isPausedForPlan } from "../src/lib/plan/gate";
 import { countsLine, firstRunProgress, stepProgress } from "../src/lib/queue/progress";
 import { didNothing, runVisit, type VisitSummary } from "../src/lib/queue/visit";
 import { runPendingMigrations } from "../src/lib/setup/runMigrations";
-import { alreadyReported } from "../src/lib/system/after-visit";
+import { alreadyReported, toTell } from "../src/lib/system/after-visit";
 import { isDataMovedAway, isGithubActions } from "../src/lib/system/cloudGate";
 import { decideGithubVisit } from "../src/lib/system/github-visit";
 import { acquirePipelineLock, releasePipelineLock } from "../src/lib/system/pipeline-lock";
@@ -40,7 +40,7 @@ async function report(ctx: TelemetryContext, summary: VisitSummary): Promise<voi
   const { found, checked, good, maybe, failed } = progress;
   console.log("[Visit] Done:", JSON.stringify(details, null, 2));
   ctx.setMetrics({
-    visit: { found, checked, good, maybe, failed, problems: summary.problems, sorterProblem: summary.sorterProblem },
+    visit: { found, checked, good, maybe, failed, problems: summary.problems, sorterProblem: summary.sorterProblem, brokenSites: summary.brokenSites },
     progress: firstRun ? firstRunProgress(progress, true, summary.sorterProblem) : stepProgress(progress),
   });
   ctx.setSummary([countsLine(progress), ...summary.problems].join(" "));
@@ -59,7 +59,7 @@ async function report(ctx: TelemetryContext, summary: VisitSummary): Promise<voi
 
   // An hourly visit with nothing to do isn't worth a line in the history. One the user started is.
   const quiet = onSchedule && didNothing(summary);
-  if (quiet && (await alreadyReported(supabase, summary.problems, settings?.schedule_timezone))) ctx.discard();
+  if (quiet && (await alreadyReported(supabase, toTell(summary), settings?.schedule_timezone))) ctx.discard();
 }
 
 async function main() {

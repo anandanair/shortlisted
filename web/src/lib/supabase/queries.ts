@@ -23,6 +23,8 @@ import { reduceGameState } from "@/lib/gamification";
 import { ACTIVE_UNAPPLIED_STATUSES } from "@/lib/jobs/statuses";
 import { isMaybe, movedReason, type JobMove, type MoveFields } from "@/lib/jobs/maybe";
 import { normalizeLinksList } from "@/lib/resume-sections";
+import { SITE_SOURCES } from "@/lib/queue/sites";
+import { DEFINED_SITES } from "@/lib/scraper/sources/definitions";
 import { normalizeTimezone } from "@/lib/schedule-utils";
 import { DEFAULT_THEME_CONFIG } from "@/lib/resume-presets";
 import { createSupabaseServerClient, createSupabaseStaticClient } from "@/utils/supabase/server";
@@ -643,6 +645,22 @@ export async function getCareersFutureJobsCount(): Promise<number> {
 }
 
 
+/** Active jobs of the sites that get_dashboard_stats doesn't count. It counts RemoteOK itself. */
+export async function countOtherSites(supabase: SupabaseClient): Promise<NonNullable<DashboardStats["otherSiteCounts"]>> {
+  const counts = await Promise.all(
+    DEFINED_SITES.filter((id) => id !== "remote_ok").map(async (id) => {
+      const { count } = await supabase
+        .from("jobs")
+        .select("*", { count: "exact", head: true })
+        .eq("provider", id)
+        .eq("is_active", true)
+        .eq("job_state", "new");
+      return [id, count ?? 0] as const;
+    })
+  );
+  return Object.fromEntries(counts);
+}
+
 /**
  * Fetches all 13 dashboard counts.
  * Uses the Supabase RPC function 'get_dashboard_stats' if available (1 network round trip ~30ms),
@@ -666,7 +684,7 @@ export async function getDashboardStats(
     });
 
     if (!error && data) {
-      return data as DashboardStats;
+      return { ...(data as DashboardStats), otherSiteCounts: await countOtherSites(supabase) };
     }
   } catch (err) {
     console.warn("RPC get_dashboard_stats call failed, falling back to parallel count queries:", err);
@@ -778,7 +796,7 @@ export async function getDashboardStats(
     supabase
       .from("jobs")
       .select("*", { count: "exact", head: true })
-      .in("provider", ["greenhouse", "lever", "ashby"])
+      .in("provider", SITE_SOURCES.ats)
       .eq("is_active", true)
       .eq("job_state", "new"),
     supabase
@@ -807,6 +825,7 @@ export async function getDashboardStats(
     remoteOkJobsCount: remoteOkJobsRes.count ?? 0,
     atsJobsCount: atsJobsRes.count ?? 0,
     appliedTodayCount: appliedTodayRes.count ?? 0,
+    otherSiteCounts: await countOtherSites(supabase),
   };
 }
 

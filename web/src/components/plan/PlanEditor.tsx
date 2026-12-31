@@ -59,7 +59,7 @@ export function PlanEditor({ plan, onChange }: { plan: SearchPlan; onChange: (pl
   const setPlace = (name: string, geoId: string) => {
     const place = resolveGeoLocation(name, geoId);
     const next = { ...plan, locations: [{ name: place.name, geoId: place.geoId, workModes: location?.workModes ?? [] }] };
-    onChange({ ...next, sources: planSources(next) }); // MyCareersFuture only lists jobs in Singapore
+    onChange({ ...next, sources: planSources(next, { from: plan }) }); // some sites only have jobs in some countries
   };
 
   const setCompanies = (items: string[]) => {
