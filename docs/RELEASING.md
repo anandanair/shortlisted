@@ -12,6 +12,8 @@ Changes are merged to `main` at any time and reach users once a week, on a fixed
 
 No release PR means there is nothing for users to get. Skip that week.
 
+Work from the issue queue is tested together in one build: see [WORK-QUEUE.md](WORK-QUEUE.md#for-the-maintainer).
+
 ## The day before
 
 - [ ] Open the release PR. Do the version and the list of changes look right?
