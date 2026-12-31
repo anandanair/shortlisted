@@ -175,8 +175,8 @@ const STATES: Record<string, string> = {
     "louisiana, maine, maryland, massachusetts, michigan, minnesota, mississippi, missouri, montana, nebraska, nevada, new england, new hampshire, " +
     "new jersey, new mexico, new york, north carolina, north dakota, ohio, oklahoma, oregon, pennsylvania, rhode island, south carolina, south dakota, " +
     "tennessee, texas, utah, vermont, virginia, washington, west virginia, wisconsin, wyoming, " +
-    // The state shares its name with a country.
-    "atlanta georgia, georgia united states, georgia usa, georgia us",
+    // The state or city shares its name with a country.
+    "atlanta georgia, georgia united states, georgia usa, georgia us, jersey city",
   CAD: "alberta, british columbia, manitoba, new brunswick, newfoundland, nova scotia, ontario, prince edward island, quebec, saskatchewan",
   AUD: "new south wales, queensland, tasmania",
 };
