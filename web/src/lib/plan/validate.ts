@@ -111,10 +111,10 @@ function sanitizeLocations(value: unknown): PlanLocation[] {
 
 function sanitizeSalaryFloor(value: unknown): PlanSalaryFloor | null {
   const s = record(value);
-  const amount = Number(s.amount);
+  const amount = Math.round(Number(s.amount) * 100) / 100;
   const currency = cleanText(s.currency, 3).toUpperCase();
   if (!Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency)) return null;
-  return { amount: Math.round(amount), currency, period: s.period === "year" ? "year" : "month" };
+  return { amount, currency, period: s.period === "year" ? "year" : "month" };
 }
 
 function sanitizeLikes(value: unknown): PlanLike[] {
