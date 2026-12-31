@@ -50,6 +50,9 @@ export function readRequest(raw: unknown): InterviewRequest | null {
   };
 }
 
+/** A new entry the user hasn't said anything about: a draft could only be made up from its name. */
+const nothingToWriteFrom = (input: InterviewRequest): boolean => input.entry.isNew && !saidSomething(input);
+
 const answerText = ({ answer: a }: InterviewTurn): string =>
   !a || a.skipped ? "(they skipped this one)" : [...a.choices, a.text].filter(Boolean).join("; ");
 
@@ -109,7 +112,9 @@ export function buildPrompt(input: InterviewRequest, wanted: Wanted): string {
       ? `They read your draft and want it different: "${corrections.at(-1)}". Write a new draft ("type": "draft") that does what they ask. Keep what they didn't complain about, with their own edits, and leave out the lines they don't want.`
       : wanted === "draft"
         ? `Don't ask anything else. Write the draft now ("type": "draft") from what you have, even if that is little.`
-        : `Decide: ask the next question ("type": "question"), or write the draft ("type": "draft") when another answer would hardly make it better. ${turns.length} of at most ${MAX_QUESTIONS} questions were asked. Most entries need ${entry.isNew ? "4 to 8" : "3 to 7"}. Stop earlier when things are clear.`;
+        : nothingToWriteFrom(input)
+          ? `Ask the next question ("type": "question"). Don't write a draft yet: they haven't told you anything to write it from.`
+          : `Decide: ask the next question ("type": "question"), or write the draft ("type": "draft") when another answer would hardly make it better. ${turns.length} of at most ${MAX_QUESTIONS} questions were asked. Most entries need ${entry.isNew ? "4 to 8" : "3 to 7"}. Stop earlier when things are clear.`;
 
   const weakSpots = entry.isNew
     ? "Nothing is written down yet. Find out what the work was, what their own part was, how they did it and what came of it. Ask about the one that matters most first."
@@ -191,7 +196,7 @@ export function readDraft(raw: unknown, input: InterviewRequest): WrittenDraft |
 /** The AI's next step. Throws when it gives nothing usable, so the user can try again. */
 export async function nextStep(input: InterviewRequest, llm: SuggestionLLM): Promise<InterviewReply> {
   const wanted: Wanted = input.turns.length >= MAX_QUESTIONS || input.corrections.length > 0 ? "draft" : input.wanted;
-  if (wanted === "draft" && input.entry.isNew && !saidSomething(input)) throw new Error(NOTHING_TO_WRITE);
+  if (wanted === "draft" && nothingToWriteFrom(input)) throw new Error(NOTHING_TO_WRITE);
   const answer = parseJson(
     await llm({
       prompt: buildPrompt(input, wanted),
@@ -210,6 +215,8 @@ export async function nextStep(input: InterviewRequest, llm: SuggestionLLM): Pro
       return isRepeated(question, input.turns) ? nextStep({ ...input, wanted: "draft" }, llm) : { question };
     }
   }
+  // It wrote one without being asked to, for example after skipped questions.
+  if (nothingToWriteFrom(input)) throw new Error(NOTHING_TO_WRITE);
   const draft = readDraft(answer?.draft, input);
   if (!draft) throw new Error("The AI's answer couldn't be read.");
   return { draft };

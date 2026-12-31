@@ -419,6 +419,14 @@ describe("a new entry", () => {
     expect(failureMessage(new Error(NOTHING_TO_WRITE))).toBe(NOTHING_TO_WRITE);
   });
 
+  it("doesn't take a draft the AI writes by itself after only skipped questions", async () => {
+    const skipped = requestFor(resume(), adding("experience", cook, { turns: [turn("What did you do?", "")] }));
+    const { llm, prompts } = ai(writes({ bullets: [{ text: "Cooked meals.", from: [] }] }));
+    await expect(nextStep(skipped, llm)).rejects.toThrow(NOTHING_TO_WRITE);
+    expect(prompts[0]).toContain("Don't write a draft yet");
+    expect(await nextStep(skipped, ai(asks("Which meals?")).llm)).toHaveProperty("question");
+  });
+
   it("keeps the form and the answers in the browser", () => {
     const r = resume();
     const open = adding("experience", cook, { turns: [turn("A?", "b"), { question: q("C?"), answer: null }], answer: { choices: [], text: "half" } });
