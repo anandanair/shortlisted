@@ -183,7 +183,8 @@ graph TD
      - Fast sorter (migration `20261226_01_sorter_settings`): `sorter_provider` (`google` | `main` | null = Google when there is a Google key, otherwise the main AI) and `sorter_api_key` (null = the main key, only when the main AI is Gemini).
 6. **`linkedin_geo_locations`**:
    - Pre-populated mapping of global locations to LinkedIn `geoId`s (e.g., Singapore `102454443`, United States `103644278`, Dubai / United Arab Emirates `100205264`).
-   - `resolveGeoLocation(location, geoId)` in `web/src/lib/setup/geoLocations.ts` provides multi-alias resolution (e.g. "Dubai / UAE", "UAE", "UK", "US"), commits typed queries on Enter/blur in `LocationCombobox`, auto-heals stale Singapore GeoID fallbacks (`102454443`) for non-Singapore locations, and automatically excludes Singapore-only `careers_future` from the old scraping sources. In plans, `coversPlace` (`lib/plan/countries.ts`) decides which sites fit a place.
+   - A Geo ID is optional: without one, LinkedIn is searched by the place's name. `placeOptions` decides what `LocationCombobox` offers for a typed text; Enter or leaving the field takes the first.
+   - `resolveGeoLocation(location, geoId)` in `web/src/lib/setup/geoLocations.ts` provides multi-alias resolution (e.g. "Dubai / UAE", "UAE", "UK", "US"), keeps a city typed with its country ("Osaka, Japan"), auto-heals stale Singapore GeoID fallbacks (`102454443`) for non-Singapore locations, and automatically excludes Singapore-only `careers_future` from the old scraping sources. In plans, `coversPlace` (`lib/plan/countries.ts`) decides which sites fit a place.
 7. **`jobs` application-tracking columns** (migration `20261101_01_applied_jobs_tracking`):
    - `follow_up_at` (timestamptz): user-set follow-up reminder; surfaced as due/overdue badges on the Applied page.
    - `next_event_at` (timestamptz) + `next_event_label` (text): next scheduled event (e.g., interview round) with countdown banner.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveGeoLocation } from "./geoLocations";
+import { placeOptions, PRESET_GEO_LOCATIONS, resolveGeoLocation } from "./geoLocations";
 
 const US = "103644278";
 const SG = "102454443";
@@ -34,7 +34,47 @@ describe("resolveGeoLocation", () => {
     expect(resolveGeoLocation("Lisbon, Portugal", SG).geoId).toBe("");
   });
 
+  it("keeps a city when its country is in the list", () => {
+    expect(resolveGeoLocation("Osaka, Japan")).toEqual({ name: "Osaka, Japan", geoId: "", isPreset: false });
+    expect(resolveGeoLocation("Leeds, United Kingdom").name).toBe("Leeds, United Kingdom");
+  });
+
   it("defaults to Singapore for empty input", () => {
     expect(resolveGeoLocation("").geoId).toBe(SG);
+  });
+});
+
+describe("placeOptions", () => {
+  const options = (text: string, places = PRESET_GEO_LOCATIONS) => {
+    const { completions, typed, mentioned } = placeOptions(places, text);
+    return { completions: completions.map((l) => l.name), typed, mentioned: mentioned.map((l) => l.name) };
+  };
+
+  it.each(["Berlin", "Berlin, Germany", "Dublin", "Austin", "Munich", "東京"])("offers only the typed place for %s", (place) => {
+    expect(options(place)).toEqual({ completions: [], typed: place, mentioned: [] });
+  });
+
+  it("completes a name that is half typed, before the typed text", () => {
+    expect(options("singap")).toEqual({ completions: ["Singapore"], typed: "singap", mentioned: [] });
+    expect(options("Tok").completions).toEqual(["Japan"]);
+  });
+
+  it("doesn't offer the typed text for a place in the list", () => {
+    for (const place of ["Singapore", "uk", "London", "Dubai, UAE"]) expect(options(place).typed, place).toBeNull();
+    expect(options("uk").completions).toEqual(["United Kingdom"]);
+  });
+
+  it("offers the typed city before the country it mentions", () => {
+    expect(options("Osaka, Japan")).toEqual({ completions: [], typed: "Osaka, Japan", mentioned: ["Japan"] });
+  });
+
+  it("finds the user's own places", () => {
+    const own = [...PRESET_GEO_LOCATIONS, { name: "Lisbon", country: "Lisbon", geo_id: "123" }];
+    expect(options("lis", own).completions).toEqual(["Lisbon"]);
+    expect(options("Lisbon", own).typed).toBeNull();
+  });
+
+  it("lists everything when nothing is typed", () => {
+    expect(options(" ")).toEqual({ completions: PRESET_GEO_LOCATIONS.map((l) => l.name), typed: null, mentioned: [] });
   });
 });

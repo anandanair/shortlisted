@@ -207,12 +207,14 @@ export function resolveGeoLocation(
   //    "Bangalore, India" -> Bengaluru). Short aliases (<= 3 chars: "in", "ca", "us", "my")
   //    only ever match exactly: as substrings they turned "Austin" or "Berlin" into India and
   //    "San Francisco, CA" into Canada. A fuzzy match never overrides a Geo ID the user
-  //    already chose (e.g. "London, Ontario" with its own Geo ID).
+  //    already chose (e.g. "London, Ontario" with its own Geo ID). Only the part before the first
+  //    comma counts, so "Osaka, Japan" stays Osaka instead of becoming all of Japan.
   if (!hasTrustedExistingGeoId) {
+    const mainPart = normalizeLocationText(trimmed.split(",")[0]) || normalized;
     const phraseMatch = PRESET_GEO_LOCATIONS.find((p) =>
       [p.name, p.country, ...(p.aliases || [])].some((candidate) => {
         const phrase = normalizeLocationText(candidate);
-        return phrase.length >= 4 && containsWholePhrase(normalized, phrase);
+        return phrase.length >= 4 && containsWholePhrase(mainPart, phrase);
       })
     );
     if (phraseMatch) {
@@ -234,4 +236,32 @@ export function resolveGeoLocation(
     geoId: strGeoId,
     isPreset: false,
   };
+}
+
+/** What the place picker offers for a typed text. `typed` is the text itself, when it isn't a place in the list. */
+export interface PlaceOptions {
+  /** Places with a word that starts with the text, as when half of a name is typed. */
+  completions: GeoLocationItem[];
+  typed: string | null;
+  /** Places the text mentions, such as the United Kingdom for "London, Ontario". */
+  mentioned: GeoLocationItem[];
+}
+
+/**
+ * Places to offer for a typed text, best first: completions, typed, mentioned. Short aliases ("in",
+ * "us") never match inside a word: they offered India for "Berlin".
+ */
+export function placeOptions(locations: GeoLocationItem[], text: string): PlaceOptions {
+  const typed = text.trim().replace(/\s+/g, " ");
+  const query = normalizeLocationText(typed);
+  // Text in another script has no letters left to compare, but is still a place.
+  if (!query) return { completions: typed ? [] : locations, typed: typed || null, mentioned: [] };
+
+  const namesOf = (l: GeoLocationItem) => [l.name, l.country, ...(l.aliases ?? [])].map(normalizeLocationText);
+  const completions = locations.filter((l) => namesOf(l).some((name) => ` ${name}`.includes(` ${query}`)));
+  const mentioned = locations.filter(
+    (l) => !completions.includes(l) && namesOf(l).some((name) => name.length >= 4 && containsWholePhrase(query, name))
+  );
+  const known = resolveGeoLocation(typed).isPreset || locations.some((l) => normalizeLocationText(l.name) === query);
+  return { completions, typed: known ? null : typed, mentioned };
 }
