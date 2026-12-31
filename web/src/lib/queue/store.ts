@@ -121,6 +121,8 @@ export const finishJob = (supabase: SupabaseClient, job: ClaimedJob, outcome: Jo
       sorter: outcome.sorter ?? null,
       plan_version: outcome.planVersion ?? null,
       answers: outcome.answers ?? null,
+      // It worked, so earlier failures don't count when a changed plan brings the job back.
+      tries: 0,
       claim_id: null,
     },
     "save a result"
