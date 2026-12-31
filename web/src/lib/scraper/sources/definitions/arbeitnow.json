@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "arbeitnow",
+  "name": "Arbeitnow",
+  "homepage": "https://www.arbeitnow.com",
+  "terms": { "url": "https://www.arbeitnow.com/api/job-board-api", "checkedOn": "2026-12-31" },
+  "covers": { "countries": ["DE", "GB", "FR", "CH", "NL"], "remoteOnly": false, "languages": ["de", "en"], "fields": [] },
+  "reason": "Jobs in Germany and nearby countries",
+  "format": "json",
+  "lists": [{ "name": "newest", "url": "https://www.arbeitnow.com/api/job-board-api?page={page}", "firstPage": 1, "maxPages": 3 }],
+  "items": "data",
+  "idPrefix": "arbeitnow_",
+  "maxAgeDays": 30,
+  "job": {
+    "id": { "from": "slug" },
+    "title": { "from": "title" },
+    "company": { "from": "company_name" },
+    "location": { "from": "location" },
+    "url": { "from": "url" },
+    "postedAt": { "from": "created_at", "as": "unix_seconds" },
+    "description": { "from": "description", "as": "html" },
+    "workplace": { "from": "remote", "map": { "true": "remote" } }
+  }
+}
