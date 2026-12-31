@@ -18,7 +18,7 @@ A run takes the first step that isn't ticked. Tick a step in the same commit tha
 - [x] 5. The RSS reader
 - [x] 6. Arbeitnow, and how plans get new sites
 - 7. We Work Remotely: left out for now, nothing to do
-- [ ] 8. Noticing broken sites
+- [x] 8. Noticing broken sites
 - [ ] 9. Broken sites in the Report
 - [ ] 10. Finish and open the pull request
 
@@ -28,7 +28,7 @@ None. A run that meets a decision this plan doesn't cover writes it here, with i
 
 ### Run in progress
 
-2026-12-31T01:47Z
+2026-12-31T01:51Z
 
 ### Run log
 

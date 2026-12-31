@@ -1,7 +1,8 @@
 import { enabledDirections, type SearchPlan } from "@/lib/plan/types";
 import { emptyResult, finishWord, storePage } from "@/lib/queue/find";
 import { parseDefinition, type ListDefinition, type SiteDefinition } from "./definition";
-import { readList } from "./reader";
+import type { ListCheck } from "./health";
+import { readList, type ListPage } from "./reader";
 import type { DefinedSiteId } from "./definitions";
 import { notToday, type JobSource } from "./source";
 
@@ -33,6 +34,23 @@ function listsFor(definition: SiteDefinition, plan: SearchPlan): Map<string, Fee
   return lists;
 }
 
+/** Reads a list, and counts what it gave. */
+async function checkedList(
+  definition: SiteDefinition,
+  feed: Pick<FeedList, "list" | "tag">,
+  onPage: (page: ListPage) => Promise<boolean>
+): Promise<{ ok: boolean; check: ListCheck }> {
+  const check: ListCheck = { failure: null, items: 0, jobs: 0, bad: 0 };
+  const read = await readList(definition, feed, (page) => {
+    check.items += page.items;
+    check.jobs += page.jobs.length;
+    check.bad += page.bad;
+    return onPage(page);
+  });
+  if (!read.ok) check.failure = read.failure;
+  return { ok: read.ok, check };
+}
+
 /** A job site that is described as data (definitions/). Its lists hold the text of every job. */
 export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
   const definition = parseDefinition(raw);
@@ -48,7 +66,7 @@ export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
       for (const name of names) {
         const feed = lists.get(name);
         if (!feed) continue;
-        const read = await readList(definition, feed, ({ jobs }) =>
+        const { check, ok } = await checkedList(definition, feed, ({ jobs }) =>
           storePage(
             ctx,
             id,
@@ -66,12 +84,19 @@ export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
             result
           )
         );
-        await finishWord(ctx, id, name, read.ok, result);
+        result.checks.push(check);
+        await finishWord(ctx, id, name, ok, result);
       }
       return result;
     },
 
     /** The text comes with the list, so there is no page to open. */
     read: async () => ({ kind: "failed", reason: `${definition.name} sent no text` }),
+
+    /** The first page of the first list. */
+    async test() {
+      const [list] = definition.lists;
+      return (await checkedList(definition, { list: { ...list, maxPages: 1 } }, async () => false)).check;
+    },
   };
 }

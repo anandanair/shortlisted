@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { startOfTodayIso } from "@/lib/daily-limits";
 import { lookbackFor, wordsDueToday, type TermRuns } from "@/lib/plan/rotation";
-import { loadTermRuns } from "@/lib/plan/term-runs";
+import { loadTermRuns, markTermsRun } from "@/lib/plan/term-runs";
 import { enabledDirections, type PlanSourceId, type SearchPlan } from "@/lib/plan/types";
 import { getZonedParts, normalizeTimezone } from "@/lib/schedule-utils";
 import { scoreFromAnswers } from "@/lib/scoring/from-answers";
 import { JOB_SOURCES } from "@/lib/scraper/sources";
+import { brokenNote, brokenToday, GAVE_JOBS_MS, notesOf, silence, silentFor, SILENT, suspicion, TESTED, testedToday, type BrokenKind, type BrokenSite, type ListCheck } from "@/lib/scraper/sources/health";
 import { withLinkedInPause } from "@/lib/scraper/linkedin-pause";
 import type { LinkedInRunGuard } from "@/lib/scraper/linkedin-transport";
 import { loadBaseResumeForScraper, loadScraperSettings, type LoadedScraperSettings } from "@/lib/scraper/supabase-utils";
@@ -24,7 +25,7 @@ import { recheckSetupLimits } from "./recheck";
 import { SITE_SOURCES } from "./sites";
 import { sortWaiting } from "./sort";
 import { getSorterPause, pauseSorter } from "./sorter-pause";
-import { claimJob, countToday, failJob, finishJob, listWaiting, recheckOldResults, releaseJob, savePost, tidyQueue } from "./store";
+import { claimJob, countToday, failJob, finishJob, gaveJobsSince, listWaiting, recheckOldResults, releaseJob, savePost, tidyQueue } from "./store";
 import { clearOldMaybes, listUnscored, noteFailedScore, saveCheckedJob, saveScore } from "./to-jobs";
 import type { ClaimedJob } from "./types";
 
@@ -81,6 +82,8 @@ export interface VisitSummary {
   problems: string[];
   /** Why jobs couldn't be sorted or checked, when that happened. Also in `problems`. */
   sorterProblem: string | null;
+  /** Sites that don't work today. They are left alone until tomorrow. */
+  brokenSites: BrokenSite<PlanSourceId>[];
   /** The same visit in counts, per site and in total. */
   progress: VisitProgress;
 }
@@ -126,7 +129,7 @@ async function loadContext(supabase: SupabaseClient): Promise<Context> {
 }
 
 class Visit {
-  private readonly summary: Omit<VisitSummary, "progress"> = { searches: {}, sorted: 0, wrongPlace: 0, reads: {}, scored: 0, problems: [], sorterProblem: null };
+  private readonly summary: Omit<VisitSummary, "progress"> = { searches: {}, sorted: 0, wrongPlace: 0, reads: {}, scored: 0, problems: [], sorterProblem: null, brokenSites: [] };
   private readonly tracker: VisitTracker;
   private readonly quick: boolean;
   private readonly now: () => Date;
@@ -205,7 +208,7 @@ class Visit {
       const others = this.work.easyJobs - this.easyPerSite;
       await this.readEasySite(site);
       this.expect({ easyJobs: Math.max(0, others) });
-      this.tracker.done(site, this.summary.searches[site]?.unfinished.length ? "Not every search worked. They run again later." : undefined);
+      this.tracker.done(site, this.isBroken(site) ? "Not working right now. We try again every day." : this.summary.searches[site]?.unfinished.length ? "Not every search worked. They run again later." : undefined);
     }
     if (this.sites.includes("linkedin")) {
       await this.readLinkedIn();
@@ -219,8 +222,8 @@ class Visit {
     return this.now().getTime() - this.startedAt < VISIT_MS;
   }
 
-  private async termRuns(site: PlanSourceId): Promise<TermRuns> {
-    const runs = await loadTermRuns(this.supabase, site);
+  private async termRuns(source: string): Promise<TermRuns> {
+    const runs = await loadTermRuns(this.supabase, source);
     if (!runs) throw new Error("It isn't known which searches ran today, so nothing was searched.");
     return runs;
   }
@@ -230,15 +233,50 @@ class Visit {
   private async searchEasySites(): Promise<void> {
     for (const site of this.sites) {
       if (site === "linkedin" || !this.timeLeft) continue;
-      this.tracker.working(site, "Looking for new jobs");
       const source = JOB_SOURCES[site];
+      const broken = source.test ? brokenToday(await this.termRuns(notesOf(site)), this.dayStart) : null;
+      if (broken) {
+        this.summary.brokenSites.push({ site, kind: broken });
+        this.expect({ easySites: Math.max(0, this.work.easySites - 1) });
+        continue;
+      }
+      this.tracker.working(site, "Looking for new jobs");
       const due = source.due({ plan: this.context.plan, runs: await this.termRuns(site), dayStart: this.dayStart, quick: this.quick });
       const result = due.length ? await source.find(this.find, due) : null;
       this.expect({ easySites: Math.max(0, this.work.easySites - 1) });
       if (!result) continue;
       this.summary.searches[site] = result;
       this.tracker.found(site, result.added);
+      if (source.test) await this.checkSite(site, result.checks, source.test);
     }
+  }
+
+  /** Finds out whether a site stopped working. A suspicious one is asked once more, at most once a day. */
+  private async checkSite(site: PlanSourceId, checks: ListCheck[], test: (ctx: FindContext) => Promise<ListCheck>): Promise<void> {
+    const now = this.now();
+    const notes = await this.termRuns(notesOf(site));
+    const note = (what: string) => markTermsRun(this.supabase, notesOf(site), [what], now);
+    const broken = async (kind: BrokenKind) => {
+      await note(brokenNote(kind));
+      this.summary.brokenSites.push({ site, kind });
+    };
+
+    const silent = silence(checks);
+    if (silent) {
+      const state = silentFor(notes, await this.termRuns(site), now.getTime());
+      if (state === "first") await note(SILENT);
+      else if (state === "broken") await broken(silent);
+      return;
+    }
+    const gaveJobs = await gaveJobsSince(this.supabase, SITE_SOURCES[site], new Date(now.getTime() - GAVE_JOBS_MS));
+    if (!suspicion(checks, gaveJobs) || testedToday(notes, this.dayStart)) return;
+    await note(TESTED);
+    const again = suspicion([await test(this.find)], gaveJobs);
+    if (again) await broken(again);
+  }
+
+  private isBroken(site: PlanSourceId): boolean {
+    return this.summary.brokenSites.some((broken) => broken.site === site);
   }
 
   private async searchLinkedIn(): Promise<void> {
@@ -341,7 +379,8 @@ class Visit {
   private async readEasySite(site: PlanSourceId): Promise<void> {
     const { taken } = await this.today(site);
     const left = Math.min(this.quick ? QUICK_POSTS : EASY_POSTS.visit, EASY_POSTS.perDay - taken);
-    if (left > 0) await this.read(site, { jobs: left });
+    // A broken site gets no more requests today. Jobs whose text is here need none.
+    if (left > 0) await this.read(site, { jobs: left, only: this.isBroken(site) ? "texts" : undefined });
   }
 
   private async readLinkedIn(): Promise<void> {

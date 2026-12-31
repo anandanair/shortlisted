@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { markTermsRun } from "@/lib/plan/term-runs";
 import type { SearchPlan } from "@/lib/plan/types";
 import type { LinkedInRunGuard } from "@/lib/scraper/linkedin-transport";
+import type { ListCheck } from "@/lib/scraper/sources/health";
 import { findDuplicateJobId, getExistingJobsCache } from "@/lib/scraper/supabase-utils";
 import type { CareersFutureConfig, LinkedInConfig } from "@/lib/scraper/types";
 import { certainNo } from "./certain-no";
@@ -38,6 +39,8 @@ export interface FindResult {
   finished: string[];
   /** The ones that weren't. They come up again. */
   unfinished: string[];
+  /** What each list answered, on sites that are checked (sources/health.ts). */
+  checks: ListCheck[];
 }
 
 export const emptyResult = (): FindResult => ({
@@ -49,6 +52,7 @@ export const emptyResult = (): FindResult => ({
   certainNo: 0,
   finished: [],
   unfinished: [],
+  checks: [],
 });
 
 /** Stores one page. Says whether anything on it was new. */

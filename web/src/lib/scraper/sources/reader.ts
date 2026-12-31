@@ -3,6 +3,7 @@ import { readTextCapped } from "@/lib/net/safe-fetch";
 import { convertHtmlToMarkdown } from "../html-to-markdown";
 import type { ScrapedJob } from "../types";
 import { conversionOf, type JobRules, type ListDefinition, type SiteDefinition, type ValueRule } from "./definition";
+import { isBadJob } from "./health";
 
 /** Reads the lists of a site that is described as data (definition.ts). */
 
@@ -23,6 +24,8 @@ export interface ListPage {
   jobs: ScrapedJob[];
   /** Everything on the page, with what was left out: no title or company, or too old. */
   items: number;
+  /** Items that show the site changed (health.ts). */
+  bad: number;
 }
 
 class ListError extends Error {
@@ -34,7 +37,7 @@ class ListError extends Error {
   }
 }
 
-const failureOf = (status: number): ListFailure =>
+export const failureOf = (status: number): ListFailure =>
   status === 404 || status === 410 ? "not_found" : status === 401 || status === 403 || status === 429 ? "refused" : status >= 500 ? "no_answer" : "unexpected";
 
 /** Only https, and only the hosts the description names. */
@@ -178,15 +181,16 @@ function toJob(item: Item, definition: SiteDefinition): ScrapedJob | null {
 function readPage(body: string, definition: SiteDefinition, now: number): ListPage {
   const items = definition.format === "rss" ? rssItems(body) : jsonItems(body, definition);
   const oldest = now - definition.maxAgeDays * DAY_MS;
+  let bad = 0;
   const jobs = items.flatMap((item) => {
+    let job: ScrapedJob | null = null;
     try {
-      const job = toJob(item, definition);
-      return job && !(Date.parse(job.posted_at ?? "") < oldest) ? [job] : [];
-    } catch {
-      return []; // one bad item never stops the others
-    }
+      job = toJob(item, definition);
+    } catch {} // one bad item never stops the others
+    if (isBadJob(job, definition.homepage)) bad++;
+    return job && !(Date.parse(job.posted_at ?? "") < oldest) ? [job] : [];
   });
-  return { jobs, items: items.length };
+  return { jobs, items: items.length, bad };
 }
 
 /**

@@ -215,6 +215,13 @@ export interface DayCount {
   byDirection: Map<string | null, number>;
 }
 
+/** Whether these sources showed any job since then. */
+export async function gaveJobsSince(supabase: SupabaseClient, sources: QueueSource[], since: Date): Promise<boolean> {
+  const { data, error } = await supabase.from(TABLE).select("id").in("source", sources).gte("last_seen_at", since.toISOString()).limit(1);
+  check(error, "look for a site's last jobs");
+  return (data ?? []).length > 0;
+}
+
 /** What was done today on a site, in the user's time zone, by every computer on this database. */
 export async function countToday(
   supabase: SupabaseClient,

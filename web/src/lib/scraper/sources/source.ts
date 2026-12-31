@@ -4,6 +4,7 @@ import type { FindContext, FindResult } from "@/lib/queue/find";
 import type { ClaimedJob } from "@/lib/queue/types";
 import type { LinkedInRunGuard } from "../linkedin-transport";
 import type { LinkedInConfig, ScrapedJob } from "../types";
+import type { ListCheck } from "./health";
 import type { SiteId } from "./registry";
 
 /** One job site: what to look for today, how to find jobs and how to open one. */
@@ -15,6 +16,8 @@ export interface JobSource {
   find(ctx: FindContext, due: string[]): Promise<FindResult>;
   /** Opens one job. */
   read(job: ClaimedJob, ctx: ReadContext): Promise<ReadResult>;
+  /** One request that a working site answers with jobs. Only sites with a test are checked (health.ts). */
+  test?(ctx: FindContext): Promise<ListCheck>;
 }
 
 export interface DueContext {

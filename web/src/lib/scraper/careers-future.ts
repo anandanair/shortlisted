@@ -1,3 +1,4 @@
+import { failureOf, type ListResult } from "./sources/reader";
 import type { CareersFutureConfig, ScrapedJob } from "./types";
 import { convertHtmlToMarkdown } from "./html-to-markdown";
 
@@ -101,16 +102,16 @@ async function fetchSkillSuggestions(jobTitle: string, timeoutMs: number = 30000
 
 /**
  * Reads the results page by page (100 jobs each, newest first) and hands each page to `onPage`,
- * which says whether to go on. Returns false when a page couldn't be read. Errors from `onPage`
- * itself are passed on.
+ * which says whether to go on. Says why when a page couldn't be read. Errors from `onPage` itself
+ * are passed on. `suggestions: false` leaves out the request for matching skills.
  */
 export async function searchCareersFuture(
   searchQuery: string,
   config: CareersFutureConfig,
   onPage: (items: CFSearchResultItem[]) => Promise<boolean>,
-  maxPages = Infinity
-): Promise<boolean> {
-  const skillUuids = await fetchSkillSuggestions(searchQuery, config.requestTimeoutSeconds * 1000);
+  { maxPages = Infinity, suggestions = true }: { maxPages?: number; suggestions?: boolean } = {}
+): Promise<ListResult> {
+  const skillUuids = suggestions ? await fetchSkillSuggestions(searchQuery, config.requestTimeoutSeconds * 1000) : [];
 
   let currentSearchUrl: string | null = `${CF_SEARCH_BASE_URL}?limit=100&page=0`;
   let totalApiCalls = 0;
@@ -143,15 +144,17 @@ export async function searchCareersFuture(
 
       if (!res.ok) {
         console.error(`[CareersFuture] Search returned status ${res.status} on page ${totalApiCalls}`);
-        return false;
+        return { ok: false, failure: failureOf(res.status), detail: `HTTP ${res.status}` };
       }
       data = (await res.json()) as CFSearchResponse;
     } catch (err) {
       console.error("[CareersFuture] Exception during job search pagination:", err);
-      return false;
+      // Something that isn't JSON is an answer too, just not the right one.
+      return { ok: false, failure: err instanceof SyntaxError ? "unexpected" : "no_answer", detail: (err as Error).message };
     }
 
-    const pageResults = data.results || [];
+    if (!Array.isArray(data?.results)) return { ok: false, failure: "unexpected", detail: "The answer has no list of jobs" };
+    const pageResults = data.results;
     console.log(`[CareersFuture] Page ${totalApiCalls} returned ${pageResults.length} items.`);
     if (totalApiCalls === 1 && typeof data.total === "number") {
       console.log(`[CareersFuture] API reports total potential matching jobs: ${data.total}`);
@@ -162,7 +165,7 @@ export async function searchCareersFuture(
     const nextHref = data._links?.next?.href;
     currentSearchUrl = nextHref && nextHref.startsWith("http") ? nextHref : null;
   }
-  return true;
+  return { ok: true };
 }
 
 /**
