@@ -15,8 +15,8 @@ const COUNTRY_NAMES: Record<string, string[]> = {
   CH: ["switzerland", "schweiz", "suisse", "svizzera"],
   NL: ["netherlands", "the netherlands", "nederland", "holland"],
   // Not covered by any site. Only here because they have a Paris, a London or a New England too.
-  US: ["united states", "usa", "us", "america", "new england"],
-  CA: ["canada"],
+  US: ["united states", "usa", "us", "america", "new england", "new london"],
+  CA: ["canada", "ontario"],
   AU: ["australia", "new south wales"],
 };
 

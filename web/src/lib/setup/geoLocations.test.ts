@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { currencyOfCountry, plain } from "../plan/country-names";
 import { placeOptions, PRESET_GEO_LOCATIONS, resolveGeoLocation } from "./geoLocations";
 
 const US = "103644278";
@@ -39,6 +40,33 @@ describe("resolveGeoLocation", () => {
     expect(resolveGeoLocation("Leeds, United Kingdom").name).toBe("Leeds, United Kingdom");
   });
 
+  it.each([
+    "London, Ontario", "London, Canada", "London Ontario", "London, ON", "London, ON N6A 1A1", "London, KY 40741", "New London", "New London, CT",
+    "Vancouver, Washington", "Melbourne, FL", "Sydney, Nova Scotia", "Brisbane, CA", "Delhi, New York", "New England",
+  ])("keeps %s, which only shares its name with a place in the list", (place) => {
+    expect(resolveGeoLocation(place)).toEqual({ name: place, geoId: "", isPreset: false });
+  });
+
+  it.each([
+    ["London, England", "United Kingdom"], ["Greater London", "United Kingdom"], ["London, SW1A 1AA", "United Kingdom"],
+    ["Toronto, Ontario", "Canada"], ["Toronto, ON", "Canada"], ["Toronto, CA", "Canada"], ["Vancouver, BC, Canada", "Canada"],
+    ["Sydney, New South Wales", "Australia"], ["Delhi, IN", "Delhi"], ["New Delhi, India", "Delhi"], ["Abu Dhabi, United Arab Emirates", "Dubai / United Arab Emirates"],
+    ["Remote, Canada", "Worldwide / Remote"],
+  ])("still finds %s in the list", (place, name) => {
+    expect(resolveGeoLocation(place)).toMatchObject({ name, isPreset: true });
+  });
+
+  it("drops the Geo ID of a place in another country", () => {
+    expect(resolveGeoLocation("London, Ontario", "102257491")).toEqual({ name: "London, Ontario", geoId: "", isPreset: false });
+  });
+
+  it("can tell the countries in the list apart by currency", () => {
+    const countries = [...new Set(PRESET_GEO_LOCATIONS.map((p) => p.country))].filter((c) => c !== "Worldwide");
+    const currencies = countries.map((c) => currencyOfCountry.get(plain(c)));
+    expect(currencies).not.toContain(undefined);
+    expect(new Set(currencies).size).toBe(countries.length);
+  });
+
   it("defaults to Singapore for empty input", () => {
     expect(resolveGeoLocation("").geoId).toBe(SG);
   });
@@ -66,6 +94,12 @@ describe("placeOptions", () => {
 
   it("offers the typed city before the country it mentions", () => {
     expect(options("Osaka, Japan")).toEqual({ completions: [], typed: "Osaka, Japan", mentioned: ["Japan"] });
+  });
+
+  it("offers the typed place first when it only shares a name with one in the list", () => {
+    expect(options("London, Ontario")).toMatchObject({ completions: [], typed: "London, Ontario" });
+    expect(options("London, Canada")).toMatchObject({ completions: [], typed: "London, Canada" });
+    expect(options("New London")).toMatchObject({ completions: [], typed: "New London" });
   });
 
   it("finds the user's own places", () => {

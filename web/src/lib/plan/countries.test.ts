@@ -17,6 +17,8 @@ describe("countriesOf", () => {
     expect(countriesOf("Paris, Texas, United States")).toEqual(["US"]);
     expect(countriesOf("Sydney, New South Wales")).toEqual(["AU"]);
     expect(countriesOf("New England")).toEqual(["US"]);
+    expect(countriesOf("London, Ontario")).toEqual(["CA"]);
+    expect(countriesOf("New London")).toEqual(["US"]);
   });
 
   it("only whole words count", () => {
