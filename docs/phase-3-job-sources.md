@@ -24,7 +24,7 @@ A run takes the first step that isn't ticked. Tick a step in the same commit tha
 
 ### Needs the maintainer
 
-- [ ] Read the [feed page](https://weworkremotely.com/remote-job-rss-feed) and [API terms](https://weworkremotely.com/api-terms-and-guidelines) of We Work Remotely, and decide whether to add it. **Step 7 waits for this tick.** Skip it until then and go on with step 8.
+- [x] We Work Remotely: add it for now (decided 2026-12-31). Its [feed page](https://weworkremotely.com/remote-job-rss-feed) allows use with links back, its [API terms](https://weworkremotely.com/api-terms-and-guidelines) are stricter about storing data. Keep step 7 in its own commits, so it can be taken out again.
 
 ### Questions
 
@@ -184,7 +184,7 @@ Same description, `"format": "rss"`, read with `cheerio` in XML mode. `from` nam
 
 ### 7. We Work Remotely
 
-**Only after the maintainer's tick above.** RSS feed `https://weworkremotely.com/remote-jobs.rss`, 100 jobs with full text. The region ("USA Only", "Anywhere in the World") is the location, and the workplace is always remote. The id comes from the end of `guid`. The job's link goes to We Work Remotely, which its feed page asks for.
+In its own commits, so it can be taken out again. RSS feed `https://weworkremotely.com/remote-jobs.rss`, 100 jobs with full text. The region ("USA Only", "Anywhere in the World") is the location, and the workplace is always remote. The id comes from the end of `guid`. The job's link goes to We Work Remotely, which its feed page asks for.
 
 It is on in new plans when `remote_job_board_fits` is true, like RemoteOK, and otherwise listed but off with RemoteOK's reason.
 
@@ -232,7 +232,7 @@ It is on in new plans when `remote_job_board_fits` is true, like RemoteOK, and o
 1. An existing plan: the new sites are listed and off, and searches work as before on all of today's sites.
 2. RemoteOK on: new jobs arrive with their text.
 3. A test plan for Berlin: Arbeitnow is on and brings jobs. The samples are made up, so this is the first contact with the real feed.
-4. We Work Remotely on, if it was added.
+4. We Work Remotely on: jobs arrive, and their links go to We Work Remotely.
 5. The demo's report: the broken-site line and its button.
 
 ## Not in this phase
