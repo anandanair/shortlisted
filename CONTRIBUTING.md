@@ -48,6 +48,8 @@ Scraper adapters live under `web/src/lib/scraper/` and a visit runs them ([`web/
 
 ## Pull Request Checklist
 
+Branch from `next` and open your pull request into `next`, which holds the finished work that isn't released yet. Until it exists, use `main`.
+
 - [ ] `npm run build` completes with zero TypeScript or Next.js build errors.
 - [ ] Changes to a site reader come with a test.
 - [ ] Any schema changes update both `supabase_setup/init.sql` and `web/src/lib/setup/migrations.ts`.

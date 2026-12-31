@@ -10,7 +10,8 @@ import { ScoreBadge, Spinner } from "@/components/setup/FirstRunParts";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { problemText, statusParts, type QueueStatusInfo } from "@/lib/queue/status-text";
-import type { DayCounts, DayReport as Report, ReportList, ReportRow } from "@/lib/queue/report";
+import type { DayCounts, DayReport as Report, ReportedSite, ReportList, ReportRow } from "@/lib/queue/report";
+import { brokenSiteIssueUrl, brokenSiteText } from "@/lib/scraper/sources/broken-site";
 
 /** What one day brought: what was found and read, and the jobs that were left out. */
 export default function DayReport({
@@ -75,8 +76,29 @@ function NowLine({ status, running }: { status: QueueStatusInfo; running: boolea
   );
 }
 
+/** A job site that stopped working, and a way to tell us. */
+function BrokenSite({ site: { label, kind }, today, day, version }: { site: ReportedSite; today: boolean; day: string; version: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-warning-border bg-warning-soft px-3.5 py-2.5 text-sm text-warning-soft-foreground">
+      <p className="flex min-w-0 flex-1 basis-52 items-start gap-2 text-pretty">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+        {brokenSiteText(label, today)}
+      </p>
+      <a
+        href={brokenSiteIssueUrl({ label, kind, day, version })}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex shrink-0 items-center gap-1 font-semibold text-primary hover:underline max-md:min-h-11"
+      >
+        Tell the developers
+        <ExternalLink className="size-3" aria-hidden />
+      </a>
+    </div>
+  );
+}
+
 function DayBody({ back, onBack, now }: { back: number; onBack: (back: number) => void; now: ReactNode }) {
-  const [data, setData] = useState<{ report: Report; days: number } | null>(null);
+  const [data, setData] = useState<{ report: Report; days: number; version: string } | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -130,6 +152,9 @@ function DayBody({ back, onBack, now }: { back: number; onBack: (back: number) =
               ))}
             </dl>
             <RunNotes notes={report.problems} />
+            {report.brokenSites.map((site) => (
+              <BrokenSite key={site.id} site={site} today={back === 0} day={report.day} version={data.version} />
+            ))}
             {report.counts.failed > 0 && (
               <p className="text-sm text-muted-foreground max-md:text-base">
                 {report.counts.failed} {report.counts.failed === 1 ? "job" : "jobs"} couldn&apos;t be read or checked.

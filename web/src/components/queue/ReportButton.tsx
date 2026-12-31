@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ClipboardList } from "lucide-react";
 import { useLiveActivity } from "@/components/activity/LiveActivity";
 import { iconPill } from "@/components/shared/surfaces";
-import { needsUser, PROBLEM_LABELS, type QueueStatusInfo } from "@/lib/queue/status-text";
+import { buttonProblem, type QueueStatusInfo } from "@/lib/queue/status-text";
 import DayReport from "./DayReport";
 
 const REFRESH_MS = 5 * 60_000;
@@ -44,7 +44,7 @@ export default function ReportButton({ look = "button" }: { look?: keyof typeof 
     };
   }, [running, open]);
 
-  const problem = !running && status?.problem && needsUser(status.problem) ? PROBLEM_LABELS[status.problem.kind] : null;
+  const problem = !running && status ? buttonProblem(status) : null;
   const warned = problem && look !== "phone" ? `${LOOK.button} border-warning-border bg-warning-soft text-warning-soft-foreground` : LOOK[look];
   const Icon = problem ? AlertTriangle : ClipboardList;
 

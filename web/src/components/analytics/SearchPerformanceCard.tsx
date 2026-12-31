@@ -7,9 +7,15 @@ import { toast } from "sonner";
 import { copyToClipboard } from "@/lib/clipboard";
 import { buildShareText, groupByDirection, isWeakSearch, shareIssueUrl, type SearchPerformance } from "@/lib/sightings/performance";
 import type { SearchPlan } from "@/lib/plan/types";
+import { isFeed, siteOfSource } from "@/lib/scraper/sources/registry";
 import { card, cardHint, cardTitle, pillLink } from "./ui";
 
 const fmt = (n: number) => n.toLocaleString();
+
+const isFeedSource = (source: string) => {
+  const site = siteOfSource(source);
+  return Boolean(site && isFeed(site));
+};
 
 /** How each search did over the last 30 days, with an opt-in anonymous share. */
 export default function SearchPerformanceCard({ perf, plan }: { perf: SearchPerformance; plan: SearchPlan | null }) {
@@ -85,7 +91,7 @@ export default function SearchPerformanceCard({ perf, plan }: { perf: SearchPerf
                         <td className="max-w-0 py-2 pr-3">
                           <span className="flex items-center gap-1.5">
                             {isWeakSearch(s) && <AlertTriangle className="size-3.5 shrink-0 text-warning" aria-label="No good matches yet" />}
-                            <span className="truncate font-medium text-foreground">{s.query || (s.source === "remote_ok" ? "Newest jobs" : "Company pages")}</span>
+                            <span className="truncate font-medium text-foreground">{s.query || (isFeedSource(s.source) ? "Newest jobs" : "Company pages")}</span>
                           </span>
                           <span className="block text-xs text-muted-foreground">{s.sourceLabel}</span>
                         </td>

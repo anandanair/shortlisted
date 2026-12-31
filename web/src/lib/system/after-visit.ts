@@ -38,7 +38,13 @@ export async function tailoringDue(supabase: SupabaseClient, now: Date = new Dat
   return !data.some(({ status, metrics }) => status === "failed" || Number((metrics as { failed_count?: number } | null)?.failed_count) > 0);
 }
 
-/** Whether the history needs nothing new: the last visit in it had the same problems, or none as well. */
+/** What a visit has to tell: its problems, and the sites that don't work. */
+export const toTell = (visit: { problems?: string[]; brokenSites?: { site: string }[] } | null | undefined): string[] => [
+  ...(visit?.problems ?? []),
+  ...(visit?.brokenSites ?? []).map(({ site }) => site),
+];
+
+/** Whether the history needs nothing new: the last visit in it had the same to tell (`toTell`), or nothing as well. */
 export async function alreadyReported(supabase: SupabaseClient, problems: string[], timezone: string | null | undefined, now: Date = new Date()): Promise<boolean> {
   const { data, error } = await supabase
     .from("automation_runs")
@@ -49,6 +55,6 @@ export async function alreadyReported(supabase: SupabaseClient, problems: string
     .order("started_at", { ascending: false })
     .limit(1);
   if (error) return false;
-  const told = (data[0]?.metrics as { visit?: { problems?: string[] } } | null)?.visit?.problems ?? [];
+  const told = toTell((data[0]?.metrics as { visit?: Parameters<typeof toTell>[0] } | null)?.visit);
   return problems.length === told.length && problems.every((problem) => told.includes(problem));
 }

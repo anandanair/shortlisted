@@ -1,4 +1,5 @@
 import type { AppSettings, DreamJobProfile } from "@/types";
+import { perSite } from "@/lib/scraper/sources/registry";
 import { resolveGeoLocation } from "@/lib/setup/geoLocations";
 import { cleanTerms, likesFromLists, sanitizePlan } from "./validate";
 import { emptyPlan, JOB_TYPES, PLAN_SOURCES, type JobType, type PlanSourceId, type SearchPlan, type WorkMode } from "./types";
@@ -18,12 +19,7 @@ const CAREERS_FUTURE_TYPES: Record<JobType, string[]> = {
 export const careersFutureEmploymentTypes = (types: JobType[]): string[] =>
   types.length === JOB_TYPES.length ? [] : types.flatMap((t) => CAREERS_FUTURE_TYPES[t]);
 
-export const SOURCE_REASONS: Record<PlanSourceId, string> = {
-  linkedin: "The largest choice of jobs in most places",
-  careers_future: "Singapore's national job site",
-  remote_ok: "Remote jobs from around the world",
-  ats: "Jobs straight from companies you follow",
-};
+export const SOURCE_REASONS: Record<PlanSourceId, string> = perSite((site) => site.reason);
 
 /** Short, plain names for the old culture checklist ids. */
 const CULTURE_NAMES: Record<string, string> = {

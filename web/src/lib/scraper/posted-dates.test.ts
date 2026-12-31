@@ -3,7 +3,6 @@ import { readPost } from "@/lib/queue/read";
 import type { ClaimedJob } from "@/lib/queue/types";
 import { listCompanyJobs } from "./ats-boards";
 import { fetchCareersFutureJobDetails } from "./careers-future";
-import { fetchRemoteOkList } from "./remote-feeds";
 
 /** A date the site didn't give stays empty. */
 
@@ -19,11 +18,6 @@ it("MyCareersFuture: the date on the page, then the day it was created, then not
   expect(await read({ newPostingDate: "2026-12-25", createdAt: "2026-11-01T08:00:00" })).toBe("2026-12-25");
   expect(await read({ createdAt: "2026-11-01T08:00:00" })).toBe("2026-11-01T08:00:00");
   expect(await read()).toBeNull();
-});
-
-it("RemoteOK: a job without a date stays on the list, without a date", async () => {
-  answer([{ legal: "notice" }, { id: 1, position: "Nurse", company: "Acme" }]);
-  expect(await fetchRemoteOkList(null)).toMatchObject([{ job_id: "remoteok_1", posted_at: null }]);
 });
 
 it("Greenhouse: an edit isn't a posting date", async () => {

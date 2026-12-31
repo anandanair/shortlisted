@@ -1,7 +1,7 @@
+import { coversPlace } from "./countries";
 import {
   emptyPlan,
   enabledDirections,
-  isSingaporePlan,
   JOB_TYPES,
   LIKE_TOPICS,
   PLAN_LIMITS,
@@ -175,8 +175,8 @@ export function sanitizePlan(raw: unknown): SearchPlan {
     sources: sanitizeSources(p.sources),
     companies: cleanList(p.companies, 100),
   };
-  // MyCareersFuture only lists Singapore jobs.
-  if (!isSingaporePlan(plan)) plan.sources = plan.sources.filter((s) => s.id !== "careers_future");
+  // A site is only in plans for places it has jobs in.
+  plan.sources = plan.sources.filter((s) => coversPlace(s.id, plan.locations[0]?.name));
   return plan;
 }
 

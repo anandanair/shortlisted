@@ -140,7 +140,7 @@ export function planFromDraft(answer: Record<string, unknown> | null, input: Dra
   const usedAi = asked.length > 0;
   const base = withBasics({ ...current, brief: brief || current.brief }, basics);
   if (!usedAi) {
-    return { plan: preparePlan({ ...base, directions: current.directions.length ? current.directions : directionsFromResume(resume) }), usedAi };
+    return { plan: preparePlan({ ...base, directions: current.directions.length ? current.directions : directionsFromResume(resume) }, current), usedAi };
   }
 
   const dropped = cleanList(answer?.no_longer, 50, 200).map((t) => t.toLowerCase());
@@ -171,7 +171,7 @@ export function planFromDraft(answer: Record<string, unknown> | null, input: Dra
     likes: items("likes").map((l) => ({ ...l, guessed: !isBacked(l.from, turns) && (known(l.text)?.guessed ?? true) })),
   });
   const prepared = preparePlan(plan);
-  prepared.sources = planSources({ ...prepared, sources: current.sources }, answer?.remote_job_board_fits === true);
+  prepared.sources = planSources({ ...prepared, sources: current.sources }, { from: current, remoteSiteFits: answer?.remote_job_board_fits === true });
   return { plan: prepared, usedAi };
 }
 

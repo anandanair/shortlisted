@@ -204,7 +204,7 @@ Your streak, weekly goal, a year of activity and how your applications are going
 ## 🌟 Features
 
 ### Finding jobs
-- **Sources:** LinkedIn, company career pages on **Greenhouse**, **Lever** and **Ashby**, **RemoteOK**, and Singapore's **CareersFuture** (used only when you target Singapore).
+- **Sources:** LinkedIn, company career pages on **Greenhouse**, **Lever** and **Ashby**, **RemoteOK**, **Arbeitnow** (Germany and nearby countries), and Singapore's **CareersFuture** (used only when you target Singapore).
 - **Any job, any country:** search for any job title in the places you choose, including remote.
 - **Add any job by link:** paste a job URL and Shortlisted reads the posting for you.
 - **Your own search plan:** the AI asks what you want next and makes one plan that every search and score follows.
