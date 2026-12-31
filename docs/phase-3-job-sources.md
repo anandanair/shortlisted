@@ -17,14 +17,10 @@ A run takes the first step that isn't ticked. Tick a step in the same commit tha
 - [ ] 4. RemoteOK as a description
 - [ ] 5. The RSS reader
 - [ ] 6. Arbeitnow, and how plans get new sites
-- [ ] 7. We Work Remotely
+- 7. We Work Remotely: left out for now, nothing to do
 - [ ] 8. Noticing broken sites
 - [ ] 9. Broken sites in the Report
 - [ ] 10. Finish and open the pull request
-
-### Needs the maintainer
-
-- [x] We Work Remotely: add it for now (decided 2026-12-31). Its [feed page](https://weworkremotely.com/remote-job-rss-feed) allows use with links back, its [API terms](https://weworkremotely.com/api-terms-and-guidelines) are stricter about storing data. Keep step 7 in its own commits, so it can be taken out again.
 
 ### Questions
 
@@ -65,7 +61,7 @@ One line per run: date, steps finished, anything odd.
 
 1. **Formats:** JSON and RSS. Job data embedded in web pages and reading fields out of HTML wait for Phase 4.
 2. **Today's sites:** all go behind one interface. Only RemoteOK becomes a description. LinkedIn, MyCareersFuture and company pages stay code.
-3. **New sites:** Arbeitnow (JSON) and We Work Remotely (RSS).
+3. **New site:** Arbeitnow (JSON). We Work Remotely (RSS) is left out for now, so RSS is only tested with a sample.
 4. **Existing plans:** new sites are listed, switched off. Nobody's searches change without their choice. **New plans:** switched on where they fit.
 5. **Outside a site's countries:** it is hidden, like MyCareersFuture outside Singapore.
 6. **Broken site:** one extra test request, then a line in the Report with a button that opens a pre-filled GitHub issue. The app tries again every day, and the line goes away by itself.
@@ -163,7 +159,7 @@ interface JobSource {
 
 ### 5. The RSS reader
 
-Same description, `"format": "rss"`, read with `cheerio` in XML mode. `from` names a child element of the item. Test with `samples/we-work-remotely.rss`: company and title split at the first `": "`, HTML in the text decoded once, jobs older than `maxAgeDays` left out.
+Same description, `"format": "rss"`, read with `cheerio` in XML mode. `from` names a child element of the item. No RSS site is added in this phase, so the test uses its own description with `samples/we-work-remotely.rss`: company and title split at the first `": "`, HTML in the text decoded once, jobs older than `maxAgeDays` left out.
 
 **Done when:** both formats give the same kind of result, and the rest of the app can't tell them apart.
 
@@ -182,13 +178,9 @@ Same description, `"format": "rss"`, read with `cheerio` in XML mode. `from` nam
 
 **Done when:** a Berlin plan made today has Arbeitnow on, an existing Berlin plan has it listed and off, and a Singapore plan doesn't show it.
 
-### 7. We Work Remotely
+### 7. We Work Remotely: left out for now
 
-In its own commits, so it can be taken out again. RSS feed `https://weworkremotely.com/remote-jobs.rss`, 100 jobs with full text. The region ("USA Only", "Anywhere in the World") is the location, and the workplace is always remote. The id comes from the end of `guid`. The job's link goes to We Work Remotely, which its feed page asks for.
-
-It is on in new plans when `remote_job_board_fits` is true, like RemoteOK, and otherwise listed but off with RemoteOK's reason.
-
-**Done when:** the same three plan cases as in step 6 are tested for a remote and an on-site plan.
+Decided 2026-12-31. Don't add it. Its [feed page](https://weworkremotely.com/remote-job-rss-feed) allows use with links back, but its [API terms](https://weworkremotely.com/api-terms-and-guidelines) are strict about storing data. The RSS reader from step 5 is still built, so this or another RSS site can be added later with a description.
 
 ### 8. Noticing broken sites
 
@@ -204,7 +196,7 @@ It is on in new plans when `remote_job_board_fits` is true, like RemoteOK, and o
 - A suspicious site gets **one** test request: the first page of its first list, or a common search word on MyCareersFuture. Only a second bad answer means broken.
 - A broken site is left alone until the next day, so there is at most one test request a day.
 - The result goes into the visit's metrics as `brokenSites: { site, kind }[]`, next to `problems`.
-- **Checked:** RemoteOK, Arbeitnow, We Work Remotely, MyCareersFuture. **Not checked:** LinkedIn (it has its own pause) and company pages (an empty one is normal).
+- **Checked:** RemoteOK, Arbeitnow, MyCareersFuture. **Not checked:** LinkedIn (it has its own pause) and company pages (an empty one is normal).
 
 **Done when:** each row of the table has a test, and a day with a quiet but healthy site gives no message.
 
@@ -221,7 +213,7 @@ It is on in new plans when `remote_job_board_fits` is true, like RemoteOK, and o
 
 - `memory/context.md` (how job sites work now), one row in `memory/progress_latest.md`, Phase 3 ticks in the roadmap.
 - `docs/DEVELOPMENT.md`: how to add a job site with a description, in a few lines.
-- `release-notes/next/feat-job-sources.md`: the new sites and the broken-site line, in users' words.
+- `release-notes/next/feat-job-sources.md`: the new site and the broken-site line, in users' words.
 - Read the whole diff once more against this plan, and fix what doesn't match.
 - Open a **draft** pull request to `main`. Its text says what changed, lists what to try by hand (below), and names anything left out.
 
@@ -229,11 +221,10 @@ It is on in new plans when `remote_job_board_fits` is true, like RemoteOK, and o
 
 ## To try by hand before merging
 
-1. An existing plan: the new sites are listed and off, and searches work as before on all of today's sites.
+1. An existing plan: Arbeitnow is hidden outside its countries, or listed and off inside them, and searches work as before on all of today's sites.
 2. RemoteOK on: new jobs arrive with their text.
 3. A test plan for Berlin: Arbeitnow is on and brings jobs. The samples are made up, so this is the first contact with the real feed.
-4. We Work Remotely on: jobs arrive, and their links go to We Work Remotely.
-5. The demo's report: the broken-site line and its button.
+4. The demo's report: the broken-site line and its button.
 
 ## Not in this phase
 
