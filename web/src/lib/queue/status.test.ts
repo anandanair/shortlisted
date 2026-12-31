@@ -6,7 +6,7 @@ import { sanitizePlan } from "@/lib/plan/validate";
 import { recordBlock } from "@/lib/scraper/cooldowns";
 import { pauseSorter } from "./sorter-pause";
 import { getQueueStatus } from "./status";
-import { statusParts, type QueueStatusInfo } from "./status-text";
+import { buttonProblem, statusParts, type QueueStatusInfo } from "./status-text";
 import { openTestDb } from "./test-db";
 
 let db: PGlite;
@@ -98,5 +98,29 @@ describe("the line", () => {
     const limit = (until: string) => line({ problem: { kind: "limit", text: "your AI's daily limit is used up", until } });
     expect(limit("2026-12-26T16:21:00Z")).toBe("12 promising jobs waiting · your AI's daily limit is used up until about 4:20 PM");
     expect(limit("2026-12-27T08:00:00Z")).toContain("until about tomorrow at 8 AM");
+  });
+});
+
+describe("job sites that don't work", () => {
+  const run = (at: string, ...sites: string[]) =>
+    db.query("INSERT INTO automation_runs (workflow_name, trigger_type, workflow_id, status, started_at, metrics) VALUES ('x', 'schedule', 'visit', 'success', $1, $2)", [at, JSON.stringify({ visit: { brokenSites: sites.map((site) => ({ site, kind: "no_answer" })) } })]);
+
+  it("count while the site is in the plan, today only", async () => {
+    const sources = [{ id: "careers_future", enabled: true }, { id: "remote_ok", enabled: false }];
+    await activatePlan(supabase, sanitizePlan({ directions: [{ id: "ward", name: "Ward nurse", terms: ["nurse"] }], locations: [{ name: "Singapore" }], sources }), "edit");
+    await run("2026-12-25T09:00:00Z", "careers_future");
+    expect(await getQueueStatus(supabase, { now })).not.toHaveProperty("brokenSites");
+    await run("2026-12-26T09:00:00Z", "careers_future", "remote_ok"); // RemoteOK is off
+    const status = await getQueueStatus(supabase, { now });
+    expect(status.brokenSites).toEqual(["MyCareersFuture"]);
+    expect(buttonProblem(status)).toBe("MyCareersFuture isn't working");
+  });
+
+  it("come after what only the user can fix", () => {
+    const status: QueueStatusInfo = { waiting: 0, next: { kind: "manual" }, problem: null };
+    expect(buttonProblem(status)).toBeNull();
+    expect(buttonProblem({ ...status, brokenSites: ["RemoteOK", "Arbeitnow"] })).toBe("2 job sites aren't working");
+    expect(buttonProblem({ ...status, problem: { kind: "sorter", text: "x" }, brokenSites: ["RemoteOK"] })).toBe("Check your AI key");
+    expect(buttonProblem({ ...status, problem: { kind: "linkedin", text: "x" }, brokenSites: ["RemoteOK"] })).toBe("RemoteOK isn't working");
   });
 });

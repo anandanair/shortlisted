@@ -2,6 +2,7 @@ import type { PlanSourceId } from "@/lib/plan/types";
 import { countsLine } from "@/lib/queue/progress";
 import { siteOf } from "@/lib/queue/sites";
 import type { QueueRow, QueueSource } from "@/lib/queue/types";
+import type { BrokenSite } from "@/lib/scraper/sources/health";
 import { siteOfSource } from "@/lib/scraper/sources/registry";
 import { FIRST_RUN_SITE_LABELS } from "@/lib/setup/firstRunProgress";
 import { demoUuid, seededRandom, type DemoClock } from "./clock";
@@ -133,6 +134,10 @@ export function buildQueue(clock: DemoClock, jobs: DemoJobRow[]): Record<string,
 const SLOW_DAY = 3;
 const SLOWED_DOWN = "LinkedIn asked us to slow down, so we stopped there early. The jobs waiting there are read next time.";
 
+/** A job site that didn't work, on another day. */
+const BROKEN_DAY = 1;
+const BROKEN: BrokenSite<PlanSourceId> = { site: "remote_ok", kind: "not_found" };
+
 /** The runs that did it, newest first: each has the jobs taken or found since the one before. */
 export function buildVisits(clock: DemoClock, queue: Record<string, unknown>[]) {
   const earlier = Array.from({ length: DAYS - 1 }, (_, i) => DAYS - 1 - i).flatMap((day) => [
@@ -154,6 +159,7 @@ export function buildVisits(clock: DemoClock, queue: Record<string, unknown>[]) 
       };
       const counts = count();
       const problems = day === SLOW_DAY && at === clock.dayAt(SLOW_DAY, 21) ? [SLOWED_DOWN] : [];
+      const brokenSites = day === BROKEN_DAY && at === clock.dayAt(BROKEN_DAY, 21) ? [BROKEN] : [];
       const seconds = Math.round(Math.min(1200, 60 + counts.checked * 35, (clock.now.getTime() - Date.parse(at)) / 1000));
       const items = queue
         .filter((r) => within(r.claimed_at) && (r.status === "good" || r.status === "maybe"))
@@ -165,7 +171,7 @@ export function buildVisits(clock: DemoClock, queue: Record<string, unknown>[]) 
         seconds,
         summary: [countsLine(counts), ...problems].join(" "),
         metrics: {
-          visit: { ...counts, problems, sorterProblem: null },
+          visit: { ...counts, problems, sorterProblem: null, brokenSites },
           progress: { kind: "step", done: counts.checked, total: 0, failed: counts.failed, current: null, items, etaAt: null, sites, updatedAt: at },
         },
       };

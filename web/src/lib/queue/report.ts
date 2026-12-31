@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { startOfTodayIso } from "@/lib/daily-limits";
-import type { PlanSourceId } from "@/lib/plan/types";
+import { PLAN_SOURCES, type PlanSourceId } from "@/lib/plan/types";
+import { isBrokenKind } from "@/lib/scraper/sources/broken-site";
+import type { BrokenKind } from "@/lib/scraper/sources/health";
 import { friendlyRunError } from "@/lib/setup/firstRun";
 import { FIRST_RUN_SITE_LABELS } from "@/lib/setup/firstRunProgress";
 import { inWrongPlace, PROMISING_TITLE, STRONG_TITLE } from "./next";
@@ -36,6 +38,14 @@ export interface DayReport {
   /** Low-ranked titles that were read as a test, and how many of them were good. */
   test: { read: number; good: number };
   problems: string[];
+  /** Sites that didn't work on this day. */
+  brokenSites: ReportedSite[];
+}
+
+export interface ReportedSite {
+  id: PlanSourceId;
+  label: string;
+  kind: BrokenKind;
 }
 
 export type ReportList = "left_out" | "waiting";
@@ -73,7 +83,10 @@ function resultOf({ status, tries }: Row): Exclude<keyof DayCounts, "found" | "o
   return status === "waiting" && tries > 0 ? "failed" : null;
 }
 
-async function problemsOf(supabase: SupabaseClient, start: string, end: string): Promise<string[]> {
+type VisitNotes = { problems?: string[]; brokenSites?: { site?: unknown; kind?: unknown }[] };
+
+/** What the visits between these times told. */
+export async function toldBetween(supabase: SupabaseClient, start: string, end: string): Promise<Pick<DayReport, "problems" | "brokenSites">> {
   const { data, error } = await supabase
     .from("automation_runs")
     .select("status, error_message, metrics")
@@ -82,11 +95,17 @@ async function problemsOf(supabase: SupabaseClient, start: string, end: string):
     .lt("started_at", end)
     .order("started_at", { ascending: true });
   if (error) throw new Error(`Couldn't read the run history: ${error.message}`);
-  const all = (data as { status: string; error_message: string | null; metrics: { visit?: { problems?: string[] } } | null }[]).flatMap((run) => [
+  const runs = data as { status: string; error_message: string | null; metrics: { visit?: VisitNotes } | null }[];
+  const all = runs.flatMap((run) => [
     ...(run.metrics?.visit?.problems ?? []),
     ...(run.status === "failed" ? [friendlyRunError(run.error_message)] : []),
   ]);
-  return [...new Set(all)];
+  const broken = new Map<PlanSourceId, ReportedSite>();
+  for (const { site, kind } of runs.flatMap((run) => run.metrics?.visit?.brokenSites ?? [])) {
+    const id = PLAN_SOURCES.find((known) => known === site);
+    if (id && isBrokenKind(kind)) broken.set(id, { id, label: FIRST_RUN_SITE_LABELS[id], kind });
+  }
+  return { problems: [...new Set(all)], brokenSites: [...broken.values()] };
 }
 
 export async function getDayReport(
@@ -94,7 +113,7 @@ export async function getDayReport(
   { back, timezone, kinds, now = new Date() }: { back: number; timezone: string | null; kinds: { id: string; name: string }[]; now?: Date }
 ): Promise<DayReport> {
   const { start, end } = dayBounds(timezone, back, now);
-  const [rows, problems] = await Promise.all([
+  const [rows, told] = await Promise.all([
     readAll<Row>(
       (from, to) =>
         supabase
@@ -105,7 +124,7 @@ export async function getDayReport(
           .range(from, to),
       "read the day's jobs"
     ),
-    problemsOf(supabase, start, end),
+    toldBetween(supabase, start, end),
   ]);
   const within = (at: string | null) => at !== null && Date.parse(at) >= Date.parse(start) && Date.parse(at) < Date.parse(end);
 
@@ -140,7 +159,7 @@ export async function getDayReport(
     sites: [...sites].map(([id, c]) => ({ id, label: FIRST_RUN_SITE_LABELS[id], counts: c })),
     kinds: [...byKind].map(([id, c]) => ({ id, name: (id && names.get(id)) || "Other jobs", counts: c })).sort((a, b) => Number(a.id === null) - Number(b.id === null)),
     test,
-    problems,
+    ...told,
   };
 }
 
