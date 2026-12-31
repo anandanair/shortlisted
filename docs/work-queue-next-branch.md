@@ -17,7 +17,7 @@ The unattended runs build, review and test well. Merging each pull request, tryi
 - An issue in `next` shows as `in-next`. It counts as done for work that depends on it, and closes on release.
 - Claude pauses features when 5 unreleased ones are in `next`. Bugs don't count.
 
-## Releasing
+## Releasing (#89)
 
 - One merge: `next` into `main`, with a merge commit, so the version comes out right. That pull request shows the version, the release notes and the results of the release-day checks.
 - The release pull request and the one that files the notes then merge by themselves.
