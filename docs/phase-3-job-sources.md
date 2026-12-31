@@ -26,6 +26,10 @@ A run takes the first step that isn't ticked. Tick a step in the same commit tha
 
 None. A run that meets a decision this plan doesn't cover writes it here, with its suggestion, and stops.
 
+### Run in progress
+
+None.
+
 ### Run log
 
 One line per run: date, steps finished, anything odd.
@@ -36,12 +40,15 @@ One line per run: date, steps finished, anything odd.
 
 ## How a run works
 
-1. Check out `feat/job-sources` and pull. If its newest commit is less than 60 minutes old and wasn't made by this run, another run may be busy: stop.
+1. Check out `feat/job-sources` and pull. Runs start every hour, so make sure only one works at a time:
+   - If "Run in progress" above holds a time less than 3 hours old, another run is busy: change nothing and stop. An older time is from a run that was cut off, so ignore it.
+   - Otherwise put the current UTC time there (`date -u +%Y-%m-%dT%H:%MZ`), commit as `chore: start a Phase 3 run` and push at once. If the push is refused, another run was faster: stop, and don't force it.
+   - Set the time again with every later commit. Put "None." back in the last commit, also when stopping early with a question.
 2. Read `AGENTS.md`, `memory/context.md` and this file. They are the rules.
 3. Merge `origin/main` when it has moved. If a conflict isn't obvious, undo the merge, write it under Questions and stop.
 4. Run `npm run install:web`, then the checks below, before changing anything. If they already fail, write that under Questions and stop.
 5. Do the next step. Commit and push to `feat/job-sources` when its checks pass. Go on with the next step while there is room.
-6. Before ending, add a line to the run log and push. Never leave unfinished work in a commit that ticks a step.
+6. Before ending, add a line to the run log, set "Run in progress" to "None." and push. Never leave unfinished work in a commit that ticks a step.
 
 **Checks for every step:** `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. All must pass. Never skip, weaken or delete a test to get there. If the same check still fails after three honest tries, write down what was tried under Questions and stop.
 
