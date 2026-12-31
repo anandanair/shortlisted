@@ -6,3 +6,4 @@ All Claude Code sessions, prompts, and automated actions in this repository MUST
 2. **System Context**: Read [memory/context.md](memory/context.md) for full architecture, APIs, schema, and tech stack details.
 3. **Progress Logging**: Record all completed tickets, features, and fixes in [memory/progress_latest.md](memory/progress_latest.md).
 4. **Release Notes**: On every branch headed for a PR, keep a user-facing notes fragment in `release-notes/next/<branch-name>.md` up to date (see AGENTS.md Step 4 and [release-notes/README.md](release-notes/README.md)).
+5. **Unattended runs**: When nobody can answer (scheduled and cloud runs), follow AGENTS.md section 6 and [docs/WORK-QUEUE.md](docs/WORK-QUEUE.md).
