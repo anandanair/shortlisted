@@ -156,7 +156,7 @@ Cloud runs build from a queue of GitHub issues while nobody is there. How a run 
 | :--- | :--- | :--- |
 | Choices that are easy to undo and fit how the app already works: wording, placement, rare cases, code structure. **Every one is listed in the pull request** | Database changes, new packages, anything about users' data, what is sent to an AI, removing or changing how a feature works, anything hard to undo | Merge a pull request, push to `main`, release, change `CHANGELOG.md` or version numbers |
 | Fixing a bug it can prove: a test fails before the fix and passes after, and the feature still works as intended | Any other bug, or an idea: make an issue labelled `idea` | Change `.github/workflows/`, or LinkedIn's pacing and limits |
-| Missing tests, and docs that are wrong | Anything the issue leaves open that users would notice and that is hard to change later | Send requests to job sites, or use real user data. Use samples and made-up data |
+| Missing tests, and docs that are wrong | Anything the issue leaves open that users would notice and that is hard to change later | Use real user data, or send requests to job sites. Use samples and made-up data. One exception: the tester may read one page of a public feed, never LinkedIn, when the issue is about that site |
 
 - **Only the maintainer approves work.** An unattended run never adds the label `ready` to an issue that didn't have it before. In a live session, Claude adds it only after a clear yes.
 - **Stuck isn't stopped.** Write the question down and let the next run take something else. Don't guess, and don't widen the task to get around it.
