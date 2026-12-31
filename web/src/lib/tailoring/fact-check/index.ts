@@ -110,9 +110,12 @@ export function sourceChecker(sources: string, workYears = 0) {
   return {
     text(written: string): Untraced[] {
       const line = sameLevels(written);
+      // "L3" may stand for "Tier 3" here, and the user has to find it in the text.
+      const asWritten = (value: string) =>
+        (/^L\d$/.test(value) && !written.includes(value) && written.match(new RegExp(`\\b(?:tier|level)[\\s-]?${value[1]}\\b`, "i"))?.[0]) || value;
       const found: Untraced[] = [
         ...readNumbers(line).filter((n) => !isNumberSupported(n, numbers, workYears)).map((n): Untraced => ({ kind: "number", value: n.raw })),
-        ...readNames(line).filter((n) => !isOrdinary(n, ordinary) && !isNameSupported(n, names)).map((n): Untraced => ({ kind: "name", value: n.raw })),
+        ...readNames(line).filter((n) => !isOrdinary(n, ordinary) && !isNameSupported(n, names)).map((n): Untraced => ({ kind: "name", value: asWritten(n.raw) })),
       ];
       return found.filter((f, i) => found.findIndex((o) => o.value.toLowerCase() === f.value.toLowerCase()) === i);
     },

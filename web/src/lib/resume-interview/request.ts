@@ -43,8 +43,8 @@ export function buildRequest(resume: Resume, index: number, interview: ResumeInt
       .map(clean),
     previous: lines.flatMap((l) => [
       ...(l.text.trim() ? [{ text: clean(l.text), wanted: l.on }] : []),
-      // What stays because the user didn't take the new line.
-      ...(l.on ? [] : l.old.map((text) => ({ text: clean(text), wanted: true }))),
+      // What stays because the user didn't take the new line, or goes because they removed it.
+      ...(l.on && l.text.trim() ? [] : l.old.map((text) => ({ text: clean(text), wanted: !l.on }))),
     ]),
     typed: lines.filter((l) => l.on && l.text !== l.written).map((l) => clean(keptText(l))),
     corrections: interview.corrections.map(clean),

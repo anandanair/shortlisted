@@ -28,7 +28,8 @@ export function makeDraft(resume: Resume, kind: EntryKind, index: number, writte
     // The AI saw the bullets without contact details, so one it left alone may look different here.
     const same = old.findIndex((o, i) => !taken.has(i) && (sameText(o, b.text) || sameText(withoutContact(o, resume), b.text)));
     let places = b.from.map((f) => f - 1).filter((i) => i >= 0 && i < old.length && !taken.has(i));
-    if (places.length === 0 && same >= 0) places = [same];
+    // The AI can get a number wrong. A bullet it repeated word for word is that bullet.
+    if (same >= 0 && !places.includes(same)) places = [same];
     places.forEach((i) => taken.add(i));
     const untouched = places.length === 1 && places[0] === same;
     return { places, row: line("bullet", n, untouched ? old[same] : b.text, untouched ? [] : b.marks, places.map((i) => old[i])) };
@@ -53,11 +54,17 @@ export function makeDraft(resume: Resume, kind: EntryKind, index: number, writte
   };
 }
 
+/** Finds a marked number or name on its own: "5" isn't in "50" or "1.5", but it is in "5ms". */
+function markPattern({ kind, value }: Untraced): RegExp {
+  const end = kind === "number" ? "(?!\\d|[.,]\\d)" : "(?![\\p{L}\\p{N}])";
+  return new RegExp(`(?<![\\p{L}\\p{N}]|\\d[.,])${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${end}`, "giu");
+}
+
 /** The marks that still count: a number the user has changed or taken out is theirs now. */
-export const openMarks = (line: DraftLine): Untraced[] => line.marks.filter((m) => line.text.toLowerCase().includes(m.value.toLowerCase()));
+export const openMarks = (line: DraftLine): Untraced[] => line.marks.filter((m) => markPattern(m).test(line.text));
 
 /** The line without what is still marked, so only the user's own words back up a next draft. */
-export const keptText = (line: DraftLine): string => openMarks(line).reduce((text, m) => text.split(m.value).join(" "), line.text);
+export const keptText = (line: DraftLine): string => openMarks(line).reduce((text, m) => text.replace(markPattern(m), " "), line.text);
 
 /** What the line puts in the entry. */
 const result = (line: DraftLine): string[] => (!line.on ? line.old : oneLine(line.text) ? [oneLine(line.text)] : []);

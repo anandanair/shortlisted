@@ -3,7 +3,7 @@ import type { InterviewTurn } from "@/lib/plan/interview/types";
 import type { Experience, Project, Resume } from "@/types";
 import { nextStep, readRequest, sourcesOf } from "./ask";
 import { withoutContact } from "./contact";
-import { applyDraft, changesEntry, isCurrent, makeDraft, openMarks } from "./draft";
+import { applyDraft, changesEntry, isCurrent, keptText, makeDraft, openMarks } from "./draft";
 import { entryBullets, findEntry, identify } from "./entry";
 import { failureMessage } from "./failure";
 import { isWorthKeeping, newInterview, readInterviews, stageOf, withAnswer } from "./interview";
@@ -170,6 +170,24 @@ describe("marking what the user never gave", () => {
     expect(openMarks({ ...line, text: "Cut waiting by 20%" })).toEqual([]);
   });
 
+  it("doesn't take a corrected number or name for the marked one", () => {
+    const line = { text: "Trained 5 people in Epic", marks: [{ kind: "number", value: "5" }, { kind: "name", value: "Epic" }] } as DraftLine;
+    expect(openMarks(line)).toHaveLength(2);
+    for (const text of ["Trained 50 people in Epicor", "Trained 15 people", "Trained 1,5 people", "Trained 5.5 people"]) {
+      expect(openMarks({ ...line, text })).toEqual([]);
+      expect(keptText({ ...line, text })).toBe(text);
+    }
+    expect(keptText({ ...line, text: "Trained 5 people in 15 days" })).not.toMatch(/\b5\b/);
+    expect(keptText({ ...line, text: "Trained 5 people in 15 days" })).toContain("15 days");
+    expect(openMarks({ text: "Answers in 200ms", marks: [{ kind: "number", value: "200" }] } as DraftLine)).toHaveLength(1);
+  });
+
+  it("shows the mark on a support level the way it is written", async () => {
+    const { bullets } = await draftOf({ bullets: [{ text: "Gave Tier 3 support.", from: [] }] });
+    expect(bullets.map(values)).toEqual([["Tier 3"]]);
+    expect(openMarks({ text: bullets[0].text, marks: bullets[0].marks } as DraftLine)).toHaveLength(1);
+  });
+
   it("cleans up what the AI wrote", async () => {
     const { bullets, notes } = await draftOf({
       bullets: [{ text: "- Kept\n records. [removed]", from: [1, 1, 9, "2"] }, { text: "kept records.", from: [] }, { text: " " }],
@@ -239,6 +257,18 @@ describe("the draft next to the entry", () => {
     expect(applyDraft(r, interview(r, { draft }))!.experience[0].bullets).toEqual(["Kept records and answered 40 calls a day.", "Ordered supplies."]);
     const off = { ...draft, lines: draft.lines.map((l, i) => (i === 0 ? { ...l, on: false } : l)) };
     expect(applyDraft(r, interview(r, { draft: off }))).toEqual(r);
+  });
+
+  it("goes by the text when the AI repeats a bullet with the wrong number", () => {
+    const r = resume();
+    const draft = makeDraft(r, "experience", 0, { bullets: [plain("Helped with patient records.", [2]), plain("Answered 40 calls a day.", [1]), plain("Ordered supplies.", [3])], tools: [], notes: [] })!;
+    expect(draft.lines.some(changesEntry)).toBe(false);
+    expect(draft.lines).toHaveLength(3);
+  });
+
+  it("tells the AI which bullets the user removed", () => {
+    const { r, made } = setup((l) => (l.old[0] === "Ordered supplies." ? { ...l, on: true } : l));
+    expect(buildRequest(r, 0, made, "draft")!.previous).toContainEqual({ text: "Ordered supplies.", wanted: false });
   });
 
   it("keeps a contact detail the AI didn't see", () => {

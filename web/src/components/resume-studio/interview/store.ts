@@ -115,8 +115,10 @@ export async function goOn(interview: ResumeInterview, resume: Resume, wanted: W
     if ("question" in reply) putInterview({ ...now, turns: [...interview.turns, { question: reply.question, answer: null }], draft: null });
     else putInterview({ ...now, draft: makeDraft(resume, entry.kind, index, reply.draft), corrections: interview.corrections, correction: null });
   } catch (err) {
+    // Thrown away while the AI was thinking: there is nothing to try again.
+    if (!read().interviews.some((i) => i.id === id)) return null;
     problem = errorText(err);
-    if (read().interviews.some((i) => i.id === id)) set({ failed: { ...read().failed, [id]: problem } });
+    set({ failed: { ...read().failed, [id]: problem } });
   } finally {
     set({ busy: without(read().busy, id) });
   }
