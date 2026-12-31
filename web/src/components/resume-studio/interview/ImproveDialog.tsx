@@ -134,7 +134,7 @@ function Steps({
 
   const talk = (now: ReactNode) => (
     <div className="space-y-5">
-      <Conversation turns={turns} canChange={() => false} onChange={() => {}} editing={null} editor={null} skippedText="Skipped" />
+      {turns.some((t) => t.answer) && <Conversation turns={turns} canChange={() => false} onChange={() => {}} editing={null} editor={null} skippedText="Skipped" />}
       <div ref={here} tabIndex={-1} className="scroll-mt-4 outline-none">
         {now}
       </div>
@@ -292,7 +292,7 @@ function Steps({
 
   return frame(
     "Check the draft",
-    <div ref={here} tabIndex={-1} className="space-y-6 outline-none">
+    <div ref={here} tabIndex={-1} className="scroll-mt-6 space-y-6 outline-none">
       <DraftReview lines={draft.lines} resume={resume} onChange={(lines) => change({ draft: { ...draft, lines } })} />
       {correction !== null && (
         <form

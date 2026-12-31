@@ -50,7 +50,7 @@ function BulletRow({ line, onChange }: { line: DraftLine; onChange: (line: Draft
     <li className={box}>
       {before && (
         <div className="space-y-1 text-sm text-muted-foreground">
-          <p className="text-xs font-semibold">Now</p>
+          <p className="text-xs font-semibold">{!leftOut ? "Now" : line.on ? "Will be removed" : "Not in the draft, so it stays"}</p>
           {line.old.map((text) => (
             <p key={text} className={`break-words leading-relaxed ${line.on ? "line-through decoration-muted-foreground/50" : ""}`}>
               {text}
