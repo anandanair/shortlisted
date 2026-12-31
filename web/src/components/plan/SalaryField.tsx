@@ -3,6 +3,7 @@
 import { useId, useMemo, useState } from "react";
 import { AppSelect } from "@/components/ui/app-select";
 import { payCurrency } from "@/lib/plan/currency";
+import { cleanPayText, parsePayAmount, payInputText } from "@/lib/plan/pay-amount";
 import type { PlanSalaryFloor } from "@/lib/plan/types";
 import { FieldLabel, planInput } from "./fields";
 
@@ -27,7 +28,7 @@ export function SalaryField({
   onChange: (value: PlanSalaryFloor | null) => void;
 }) {
   const id = useId();
-  const [amount, setAmount] = useState(value ? String(value.amount) : "");
+  const [amount, setAmount] = useState(payInputText(value?.amount));
   /** Chosen by hand, so it stays while the amount is empty and when the place changes. */
   const [picked, setPicked] = useState<string | null>(null);
   const { currency, offer } = payCurrency({ saved: value?.currency ?? null, picked, place, resumeLocation });
@@ -35,7 +36,7 @@ export function SalaryField({
   const options = useMemo(() => currencyOptions(currency), [currency]);
 
   const save = (next: { amount?: string; currency?: string; period?: PlanSalaryFloor["period"] }) => {
-    const n = Number(next.amount ?? amount);
+    const n = parsePayAmount(next.amount ?? amount);
     onChange(n > 0 ? { amount: n, currency: next.currency ?? currency, period: next.period ?? period } : null);
   };
 
@@ -58,14 +59,16 @@ export function SalaryField({
         <input
           id={id}
           type="text"
-          inputMode="numeric"
+          inputMode="decimal"
           autoComplete="off"
           value={amount}
           onChange={(e) => {
-            const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
-            setAmount(digits);
-            save({ amount: digits });
+            const text = cleanPayText(e.target.value);
+            setAmount(text);
+            save({ amount: text });
           }}
+          // Shows the amount as it was understood: "1.250,5" becomes "1250.50".
+          onBlur={() => setAmount(payInputText(parsePayAmount(amount)))}
           placeholder="No limit"
           className={`${planInput} h-10 w-36`}
         />
