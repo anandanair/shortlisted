@@ -14,7 +14,8 @@ On GitHub in a cloud session, use the session's GitHub tools or `gh api`; `gh is
 Read the open issues, their labels and newest comments, and the open pull requests. Then say in at most 6 lines:
 
 - how many questions wait for an answer
-- what is ready to try (`to-test`), what only needs a merge (`merge-only`), and whether the limit of 3 features is reached
+- what is in `next` (`in-next`), with the link to the release pull request, and whether the limit of 5 features is reached
+- an urgent fix that waits for their merge (`to-test`)
 - what is being built, and what comes next
 - anything that went wrong: a run that was cut off, failing checks, an issue that keeps coming back
 
@@ -31,12 +32,11 @@ Take the issues labelled `question`, the ones that hold up the most work first. 
 
 "Skip" leaves it as it is. "Stop" ends the questions.
 
-## 3. After testing
+## 3. What is in `next`
 
-When they tried the test build, ask for each `to-test` issue whether it works. Leave out `merge-only` ones: give their links together.
+Ask whether anything is wrong with what they tried or use. For each problem, ask what they saw and write it into the issue. Serious: take the change out of `next` ("Looking after `next`" in the work queue doc). Then set the label to `ready`, and add `bug` and `urgent` only if users of the released app have it too.
 
-- **It works:** give the link to the pull request, in the order to merge. They merge it themselves.
-- **It doesn't:** ask what they saw, write it into the issue, and set the label to `ready`.
+Nothing wrong and they want to release: give the link to the release pull request. They merge it themselves, with a merge commit.
 
 ## 4. Ideas
 

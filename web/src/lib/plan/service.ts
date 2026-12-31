@@ -4,7 +4,7 @@ import { planFromSettings } from "./from-settings";
 import { resumeLanguages, withResumeLanguages } from "./languages";
 import { closeInterview, getOpenInterview } from "./interview/store";
 import type { Interview } from "./interview/types";
-import { preparePlan } from "./prepare";
+import { preparePlan, withNewSites } from "./prepare";
 import { resumeFingerprint } from "./resume-fp";
 import {
   activatePlan,
@@ -101,7 +101,7 @@ export async function getPlanView(supabase: SupabaseClient): Promise<PlanView> {
     return {
       ...emptyView,
       status: "review",
-      plan: state.draft.plan,
+      plan: withNewSites(state.draft.plan),
       origin: state.draft.origin,
       interview,
       resumeLanguages: resumeLanguages(resume),
@@ -117,10 +117,10 @@ export async function getPlanView(supabase: SupabaseClient): Promise<PlanView> {
   const [resume, history] = await Promise.all([readResume(supabase), listPlanVersions(supabase)]);
   return {
     status: "active",
-    plan: active.plan,
+    plan: withNewSites(active.plan),
     origin: null,
     version: active.version,
-    proposal: draft?.plan ?? null,
+    proposal: draft && withNewSites(draft.plan),
     interview,
     resumeLanguages: resumeLanguages(resume),
     resumeLocation: locationOf(resume),
@@ -187,5 +187,5 @@ export async function restoreVersion(supabase: SupabaseClient, version: number):
   if (!old) throw new PlanError("That version is no longer saved.", 404);
   const restored = await activatePlan(supabase, old.plan, "undo", state.active.resumeFp);
   await closeInterview(supabase, "dropped", "change"); // it was about the plan that's now history
-  return { plan: old.plan, version: restored };
+  return { plan: withNewSites(old.plan), version: restored };
 }

@@ -8,7 +8,7 @@ import { sanitizePlan } from "@/lib/plan/validate";
 import { setLinkedInClientForTests } from "@/lib/scraper/linkedin-transport";
 import { getExistingJobsCache } from "@/lib/scraper/supabase-utils";
 import { SorterError, type Sorter, type SorterAnswers, type SorterQuestions } from "@/lib/sorter";
-import { companyPageId } from "./read";
+import { companyPageId } from "@/lib/scraper/sources/company-pages";
 import { NO_PLACE } from "./sort";
 import { openTestDb } from "./test-db";
 import type { QueueRow } from "./types";
@@ -283,6 +283,108 @@ describe("the other sites", () => {
     expect(perVisit).toEqual([10, 10, 10, 10, 0, 0]);
     expect(lists).toBe(2);
     expect(await rows("read_at IS NOT NULL")).toEqual([]);
+  });
+});
+
+describe("a site that stopped working", () => {
+  const nurse = (id: string) => ({ id, position: `Nurse ${id}`, company: "C", description: LONG, location: "Leeds" });
+  /** What RemoteOK answers: jobs, another body, or an HTTP status. */
+  let remoteOk: (call: number) => unknown;
+  let calls: string[];
+  const broken = async (hour: number, day = 0) => (await visit(hour, {}, day)).brokenSites;
+
+  beforeEach(async () => {
+    await activatePlan(supabase, makePlan({ ...onlySites("remote_ok"), directions: [{ id: "ward", name: "Ward nurse", terms: ["w1"], remoteTags: [] }] }), "edit");
+    [calls, remoteOk] = [[], () => [nurse("1")]];
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(String(url));
+      const answer = remoteOk(calls.length);
+      return new Response(JSON.stringify(typeof answer === "number" ? {} : answer), { status: typeof answer === "number" ? answer : 200 });
+    });
+  });
+  /** Search words are noted with the real time, so a later day needs them out of the way. */
+  const nextDay = () => db.exec("DELETE FROM search_term_runs WHERE source = 'remote_ok'");
+
+  it("is asked once more, then left alone until the next day", async () => {
+    remoteOk = () => ({ jobs: "moved" });
+    expect(await broken(9)).toEqual([{ site: "remote_ok", kind: "unexpected" }]);
+    expect(calls).toHaveLength(2);
+    expect(await broken(10)).toEqual([{ site: "remote_ok", kind: "unexpected" }]); // still told, without asking
+    expect(calls).toHaveLength(2);
+    expect(await broken(9, 1)).toHaveLength(1);
+    expect(calls).toHaveLength(4);
+    remoteOk = () => [nurse("1")];
+    expect(await broken(9, 2)).toEqual([]);
+  });
+
+  it("isn't broken when the second answer is fine, and gets one test a day", async () => {
+    remoteOk = (call) => (call === 2 ? [nurse("1")] : 404);
+    expect(await broken(9)).toEqual([]);
+    expect(calls).toHaveLength(2);
+    expect(await broken(10)).toEqual([]);
+    expect(calls).toHaveLength(3); // the search again, but no second test
+  });
+
+  it("no jobs only counts when there were some lately", async () => {
+    remoteOk = () => [];
+    expect(await broken(9)).toEqual([]);
+    expect(calls).toHaveLength(1);
+    await nextDay();
+    remoteOk = () => [nurse("1")];
+    expect(await broken(9, 1)).toEqual([]);
+    await nextDay();
+    remoteOk = () => [];
+    expect(await broken(9, 2)).toEqual([{ site: "remote_ok", kind: "no_jobs" }]);
+  });
+
+  it("a quiet day on a site that works gives no message", async () => {
+    expect(await broken(9)).toEqual([]);
+    await nextDay();
+    remoteOk = (call) => (call === 2 ? [] : [nurse("1")]);
+    expect(await broken(9, 1)).toEqual([]);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("refusing or not answering is only broken after three days", async () => {
+    remoteOk = () => 429;
+    for (const [day, hour] of [[0, 9], [0, 10], [1, 9], [2, 9]]) expect(await broken(hour, day), `day ${day}`).toEqual([]);
+    expect(calls).toHaveLength(4); // no test requests
+    expect(await broken(10, 3)).toEqual([{ site: "remote_ok", kind: "refused" }]);
+    expect(await broken(11, 3)).toHaveLength(1);
+    expect(calls).toHaveLength(5);
+  });
+
+  it("still checks the jobs whose text is here", async () => {
+    await visit(9, { makeSorter: () => { throw new SorterError("bad_key", "No key"); } });
+    expect(await rows("status = 'waiting'")).toHaveLength(1);
+    await nextDay();
+    remoteOk = () => 404;
+    const next = await visit(10, {}, 1);
+    expect(next.brokenSites).toEqual([{ site: "remote_ok", kind: "not_found" }]);
+    expect(next.reads.remote_ok?.no).toBe(1);
+  });
+
+  it("MyCareersFuture is tested with a common word", async () => {
+    await activatePlan(supabase, makePlan({ ...onlySites("careers_future"), locations: [{ name: "Singapore" }], directions: [{ id: "ward", name: "Ward nurse", terms: ["w1"] }] }), "edit");
+    const words: string[] = [];
+    let works = false;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (!url.includes("/v2/search")) return new Response("{}");
+      const { search } = JSON.parse(String(init?.body));
+      words.push(search);
+      return new Response(JSON.stringify(works && search === "manager" ? { results: [{ uuid: "1", title: "Manager", postedCompany: { name: "Acme" } }] } : { hits: [] }));
+    });
+    expect(await broken(9)).toEqual([{ site: "careers_future", kind: "unexpected" }]);
+    expect(words).toEqual(["w1", "manager"]);
+    works = true;
+    expect(await broken(9, 1)).toEqual([]);
+  });
+
+  it("LinkedIn and company pages aren't checked", async () => {
+    await activatePlan(supabase, makePlan(onlySites("linkedin", "ats")), "edit");
+    remoteOk = () => 404;
+    linkedInAnswer = () => 404;
+    expect(await broken(9)).toEqual([]);
   });
 });
 

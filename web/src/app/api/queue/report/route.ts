@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPlanState } from "@/lib/plan/store";
 import { getDayReport, getReportList, REPORT_DAYS } from "@/lib/queue/report";
+import { getLocalAppVersion } from "@/lib/system/releases";
 import { createSupabaseServerClient } from "@/utils/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
     }
     const state = await getPlanState(supabase);
     const kinds = state.status === "active" ? state.active.plan.directions.map(({ id, name }) => ({ id, name })) : [];
-    return NextResponse.json({ report: await getDayReport(supabase, { back, timezone, kinds }), days: REPORT_DAYS });
+    return NextResponse.json({ report: await getDayReport(supabase, { back, timezone, kinds }), days: REPORT_DAYS, version: getLocalAppVersion().version });
   } catch (err) {
     console.error("[QueueReport] Failed:", err);
     return NextResponse.json({ error: "Couldn't load this day." }, { status: 500 });

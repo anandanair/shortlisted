@@ -1,11 +1,15 @@
 import { PGlite } from "@electric-sql/pglite";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bootstrapLocalDatabase } from "@/lib/db/local/bootstrap";
 import { createLocalFetch } from "@/lib/db/local/rest/localFetch";
 import { getFullInitSql } from "@/lib/setup/schema";
+import { planFromDraft } from "./draft";
 import { isOpenWithoutPlan, safeNextPath } from "./plan-cookie";
 import { approvePlan, getPlanView, preparePlanGate, restoreVersion, savePlanDraft } from "./service";
+import { activatePlan, getPlanState } from "./store";
+import { emptyPlan } from "./types";
+import { sanitizePlan } from "./validate";
 
 /** Reviewing, editing and undoing a plan on a real PGlite database. */
 let db: PGlite;
@@ -119,4 +123,41 @@ it("only goes on to pages of this app", () => {
   expect(isOpenWithoutPlan("/settings")).toBe(true);
   expect(isOpenWithoutPlan("/planner")).toBe(false);
   expect(isOpenWithoutPlan("/")).toBe(false);
+});
+
+describe("a job site that is new to the app", () => {
+  const on = (sources: { id: string; enabled: boolean }[]) => Object.fromEntries(sources.map((s) => [s.id, s.enabled]));
+  /** A plan saved by a version without Arbeitnow. */
+  const berlin = sanitizePlan({
+    directions: [{ id: "a", name: "Cook", terms: ["cook"] }],
+    locations: [{ name: "Berlin" }],
+    sources: [{ id: "linkedin", enabled: true, reason: "x" }, { id: "remote_ok", enabled: false, reason: "x" }, { id: "ats", enabled: false, reason: "x" }],
+  });
+
+  it("is listed for an existing plan, switched off, and stays off when something else is saved", async () => {
+    await activatePlan(supabase, berlin, "setup");
+    const view = await getPlanView(supabase);
+    expect(on(view.plan.sources)).toEqual({ linkedin: true, remote_ok: false, arbeitnow: false, ats: false });
+    const state = await getPlanState(supabase);
+    expect(state.status === "active" && state.active).toMatchObject({ version: 1, plan: { sources: berlin.sources } }); // looking saved nothing
+
+    const saved = await approvePlan(supabase, { plan: { ...berlin, brief: "Quiet kitchen" }, version: 1 });
+    expect(on(saved.plan.sources).arbeitnow).toBe(false);
+    expect(on((await getPlanView(supabase)).plan.sources).arbeitnow).toBe(false);
+  });
+
+  it("is on in a plan made for the first time", async () => {
+    const { plan } = planFromDraft(null, {
+      resume: null, turns: [], brief: "", current: emptyPlan(),
+      basics: { place: { name: "Berlin", geoId: "" }, workModes: [], jobTypes: [], salaryFloor: null, workAuthorization: "", languages: [] },
+    });
+    expect(on(plan.sources).arbeitnow).toBe(true);
+    const { plan: saved } = await approvePlan(supabase, { plan: { ...plan, directions: berlin.directions }, version: null });
+    expect(on(saved.sources).arbeitnow).toBe(true);
+  });
+
+  it("isn't shown for Singapore", async () => {
+    await approveFirst();
+    expect(on((await getPlanView(supabase)).plan.sources)).not.toHaveProperty("arbeitnow");
+  });
 });

@@ -5,6 +5,7 @@ import type { PlanSourceId } from "@/lib/plan/types";
 import { getCooldown } from "@/lib/scraper/cooldowns";
 import { loadSorter, SorterError, type SorterSettings } from "@/lib/sorter";
 import { STRONG_TITLE, WRONG_PLACE } from "./next";
+import { dayBounds, toldBetween } from "./report";
 import { SITE_SOURCES } from "./sites";
 import { getSorterPause } from "./sorter-pause";
 import type { NextCheck, QueueProblem, QueueStatusInfo } from "./status-text";
@@ -72,10 +73,14 @@ export async function getQueueStatus(
   const settings = (data ?? {}) as StatusSettings;
   const sources = (enabledSites(state) ?? (Object.keys(SITE_SOURCES) as PlanSourceId[])).flatMap((site) => SITE_SOURCES[site]);
 
-  const [waiting, problem] = await Promise.all([
+  const { start, end } = dayBounds(settings.schedule_timezone, 0, now);
+  const [waiting, problem, { brokenSites }] = await Promise.all([
     supabase.from("job_queue").select("id", { count: "exact", head: true }).eq("status", "waiting").in("source", sources).gte("title_score", STRONG_TITLE).or(`place_fit.is.null,place_fit.gte.${WRONG_PLACE}`),
     sample ? null : findProblem(supabase, settings, state, now),
+    toldBetween(supabase, start, end),
   ]);
   if (waiting.error) throw new Error(`Couldn't read the job queue: ${waiting.error.message}`);
-  return { waiting: waiting.count ?? 0, next: nextCheck(settings), problem };
+  const on = enabledSites(state);
+  const broken = brokenSites.filter(({ id }) => !on || on.includes(id)).map(({ label }) => label);
+  return { waiting: waiting.count ?? 0, next: nextCheck(settings), problem, ...(broken.length > 0 ? { brokenSites: broken } : {}) };
 }

@@ -80,7 +80,8 @@ describe("planFromSettings", () => {
 
   it("leaves MyCareersFuture out of a plan outside Singapore", () => {
     const plan = planFromSettings(settings({ linkedin_location: "Germany", linkedin_geo_id: "" }));
-    expect(plan.sources.map((s) => s.id)).toEqual(["linkedin", "remote_ok", "ats"]);
+    expect(plan.sources.map((s) => s.id)).toEqual(["linkedin", "remote_ok", "arbeitnow", "ats"]);
+    expect(plan.sources.filter((s) => s.enabled).map((s) => s.id)).not.toContain("arbeitnow"); // new sites start off for people who had settings
   });
 });
 

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, Check, Loader2, Minus } from "lucide-react";
+import { siteName, siteOfSource } from "@/lib/scraper/sources/registry";
 import type { FirstRunJob } from "@/lib/setup/firstRun";
 import { formatTimeLeft, SiteProgress } from "@/lib/setup/firstRunProgress";
 
@@ -24,17 +25,9 @@ export function useTimeLeft(etaAt: string | null | undefined): string | null {
   return ms === null ? null : formatTimeLeft(ms);
 }
 
-const PROVIDER_LABELS: Record<string, string> = {
-  linkedin: "LinkedIn",
-  careers_future: "MyCareersFuture",
-  greenhouse: "Company job board",
-  lever: "Company job board",
-  ashby: "Company job board",
-  remote_ok: "RemoteOK",
-};
-
 export function providerLabel(provider: string | null | undefined): string {
-  return (provider && PROVIDER_LABELS[provider]) || "Job site";
+  const site = siteOfSource(provider);
+  return site ? siteName(site, "firstJobs") : "Job site";
 }
 
 const STATE_LABEL: Record<SiteProgress["state"], string> = {

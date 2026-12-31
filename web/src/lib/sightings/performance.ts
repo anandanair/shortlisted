@@ -1,18 +1,13 @@
 import { UPSTREAM_URL } from "@/lib/brand";
 import { termDirections } from "@/lib/plan/to-profile";
 import { enabledDirections, type SearchPlan } from "@/lib/plan/types";
+import { siteOfSource } from "@/lib/scraper/sources/registry";
 
 /** Plain names for the job sites as the database knows them. */
-const SOURCE_LABELS: Record<string, string> = {
-  linkedin: "LinkedIn",
-  careers_future: "CareersFuture",
-  greenhouse: "Greenhouse",
-  lever: "Lever",
-  ashby: "Ashby",
-  remote_ok: "RemoteOK",
+const sourceLabel = (source: string) => {
+  const site = siteOfSource(source);
+  return site?.names?.stats ?? site?.sources.find(({ id }) => id === source)?.name ?? source;
 };
-
-const sourceLabel = (source: string) => SOURCE_LABELS[source] ?? source;
 
 /** How each search did over the last days, worked out from the queue. */
 export interface SearchStat {
@@ -77,7 +72,7 @@ export interface SearchGroup {
 export function groupByDirection(searches: SearchStat[], plan: SearchPlan | null): SearchGroup[] {
   const owner = plan ? termDirections(plan) : new Map<string, string>();
   const tags = new Map((plan ? enabledDirections(plan) : []).flatMap((d) => d.remoteTags.map((tag) => [tag.toLowerCase(), d.id] as const)));
-  const ownerOf = (s: SearchStat) => (s.source === "remote_ok" ? tags : owner).get(s.query.toLowerCase());
+  const ownerOf = (s: SearchStat) => (siteOfSource(s.source)?.searchedBy === "tags" ? tags : owner).get(s.query.toLowerCase());
   const of = (id: string | undefined) => searches.filter((s) => ownerOf(s) === id);
   return [...(plan?.directions ?? []).map((d) => ({ name: d.name as string | null, searches: of(d.id) })), { name: null, searches: of(undefined) }].filter(
     (g) => g.searches.length > 0

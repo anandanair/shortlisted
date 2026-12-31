@@ -148,6 +148,7 @@ describe("demo fixture", () => {
     }
     expect(reports.some((r) => r.problems.length > 0)).toBe(true);
     expect(reports.some((r) => r.test.read > 0)).toBe(true);
+    expect(reports.map((r) => r.brokenSites.length)).toEqual(reports.map((_, back) => (back === 1 ? 1 : 0)));
 
     const sum = (key: "found" | "good" | "maybe") => reports.reduce((n, r) => n + r.counts[key], 0);
     const visits = fixture.automation_runs.filter((r) => r.workflow_id === "visit").map((r) => (r.metrics as { visit: Record<string, number> }).visit);

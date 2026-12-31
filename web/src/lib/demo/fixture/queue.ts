@@ -2,9 +2,12 @@ import type { PlanSourceId } from "@/lib/plan/types";
 import { countsLine } from "@/lib/queue/progress";
 import { siteOf } from "@/lib/queue/sites";
 import type { QueueRow, QueueSource } from "@/lib/queue/types";
+import type { BrokenSite } from "@/lib/scraper/sources/health";
+import { siteOfSource } from "@/lib/scraper/sources/registry";
 import { FIRST_RUN_SITE_LABELS } from "@/lib/setup/firstRunProgress";
 import { demoUuid, seededRandom, type DemoClock } from "./clock";
 import { directionOf, type DemoJobRow } from "./jobs";
+import { DEMO_PLAN } from "./persona";
 
 /**
  * Two weeks of the demo's job queue: every job on the list or in Maybe, and the ones that were left
@@ -58,7 +61,7 @@ export function buildQueue(clock: DemoClock, jobs: DemoJobRow[]): Record<string,
     const found = Date.parse(row.found_at);
     const read = row.status !== "waiting";
     const direction = directionOf(row.title);
-    const words = (row.source === "remote_ok" ? direction.remoteTags : direction.terms).map((word) => word.toLowerCase());
+    const words = (siteOfSource(row.source)?.searchedBy === "tags" ? direction.remoteTags : direction.terms).map((word) => word.toLowerCase());
     const byWord = siteOf(row.source) !== "ats";
     const claimedAt = read ? new Date(Math.min(now, found + (2 + rand() * 20) * 60_000)).toISOString() : null;
     rows.push({
@@ -127,10 +130,13 @@ export function buildQueue(clock: DemoClock, jobs: DemoJobRow[]): Record<string,
   return rows;
 }
 
-const SITES: PlanSourceId[] = ["linkedin", "careers_future", "remote_ok", "ats"];
 /** Said on one day, so the demo shows what a problem looks like. */
 const SLOW_DAY = 3;
 const SLOWED_DOWN = "LinkedIn asked us to slow down, so we stopped there early. The jobs waiting there are read next time.";
+
+/** A job site that didn't work, on another day. */
+const BROKEN_DAY = 1;
+const BROKEN: BrokenSite<PlanSourceId> = { site: "remote_ok", kind: "not_found" };
 
 /** The runs that did it, newest first: each has the jobs taken or found since the one before. */
 export function buildVisits(clock: DemoClock, queue: Record<string, unknown>[]) {
@@ -153,18 +159,19 @@ export function buildVisits(clock: DemoClock, queue: Record<string, unknown>[]) 
       };
       const counts = count();
       const problems = day === SLOW_DAY && at === clock.dayAt(SLOW_DAY, 21) ? [SLOWED_DOWN] : [];
+      const brokenSites = day === BROKEN_DAY && at === clock.dayAt(BROKEN_DAY, 21) ? [BROKEN] : [];
       const seconds = Math.round(Math.min(1200, 60 + counts.checked * 35, (clock.now.getTime() - Date.parse(at)) / 1000));
       const items = queue
         .filter((r) => within(r.claimed_at) && (r.status === "good" || r.status === "maybe"))
         .sort((a, b) => String(b.claimed_at).localeCompare(String(a.claimed_at)))
         .map((r) => ({ id: r.listing_id, title: r.title, company: r.company, state: "done", score: r.score, note: r.status === "maybe" ? `Maybe: ${r.reason}` : null }));
-      const sites = SITES.map((id) => ({ id, label: FIRST_RUN_SITE_LABELS[id], state: "done", found: count(id).found, searchesLeft: 0, pagesLeft: 0, summary: countsLine(count(id)) }));
+      const sites = DEMO_PLAN.sources.map(({ id }) => ({ id, label: FIRST_RUN_SITE_LABELS[id], state: "done", found: count(id).found, searchesLeft: 0, pagesLeft: 0, summary: countsLine(count(id)) }));
       return {
         hoursAgo: (clock.now.getTime() - Date.parse(at)) / HOUR_MS,
         seconds,
         summary: [countsLine(counts), ...problems].join(" "),
         metrics: {
-          visit: { ...counts, problems, sorterProblem: null },
+          visit: { ...counts, problems, sorterProblem: null, brokenSites },
           progress: { kind: "step", done: counts.checked, total: 0, failed: counts.failed, current: null, items, etaAt: null, sites, updatedAt: at },
         },
       };
