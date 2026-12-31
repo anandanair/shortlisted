@@ -16,9 +16,9 @@ import {
 } from "@/lib/resume-sections";
 import { ResumeFormFields } from "@/components/resume/ResumeFormFields";
 import { entryAt, entryName, findEntry, identify } from "@/lib/resume-interview/entry";
-import { isWorthKeeping, newInterview } from "@/lib/resume-interview/interview";
+import { isWorthKeeping, newEntryInterview, newInterview } from "@/lib/resume-interview/interview";
 import type { EntryKind } from "@/lib/resume-interview/types";
-import { ImproveDialog } from "./interview/ImproveDialog";
+import { ImproveDialog, NAME_FIRST } from "./interview/ImproveDialog";
 import { putInterview, useInterviews } from "./interview/store";
 import PreviewPane from "@/components/resume/PreviewPane";
 import ResumeStyleSidebar from "./ResumeStyleSidebar";
@@ -132,6 +132,9 @@ const SAMPLE_RESUME_DATA: Resume = {
     portfolio: "alexmorgan.dev",
   },
 };
+
+/** Not crypto.randomUUID: a phone on the home network has no secure connection, so it isn't there. */
+const newInterviewId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export default function ResumeStudioClient({
   initialBaseResume,
@@ -274,13 +277,13 @@ export default function ResumeStudioClient({
   const { interviews } = useInterviews();
   const [openInterview, setOpenInterview] = useState<string | null>(null);
   const interviewOf = (kind: EntryKind, index: number) =>
-    interviews.find((i) => i.entry.kind === kind && isWorthKeeping(i) && findEntry(formData, i.entry) === index);
+    interviews.find((i) => !i.form && i.entry.kind === kind && isWorthKeeping(i) && findEntry(formData, i.entry) === index);
 
   const handleImprove = (kind: EntryKind, index: number) => {
     const entry = entryAt(formData, kind, index);
     if (!entry) return;
     if (!entryName(entry)) {
-      toast.info(kind === "experience" ? "Add a job title or company first." : "Add a project name first.");
+      toast.info(NAME_FIRST[kind]);
       return;
     }
     const identity = identify(entry, kind);
@@ -288,10 +291,15 @@ export default function ResumeStudioClient({
       toast.info("Another entry looks exactly the same. Change one of them first.");
       return;
     }
-    // Not crypto.randomUUID: a phone on the home network has no secure connection, so it isn't there.
-    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-    const kept = interviewOf(kind, index) ?? newInterview(id, identity);
+    const kept = interviewOf(kind, index) ?? newInterview(newInterviewId(), identity);
     putInterview({ ...kept, entry: identity });
+    setOpenInterview(kept.id);
+  };
+
+  const newEntryOf = (kind: EntryKind) => interviews.find((i) => i.form && i.entry.kind === kind && isWorthKeeping(i));
+  const handleAddWithAi = (kind: EntryKind) => {
+    const kept = newEntryOf(kind) ?? newEntryInterview(newInterviewId(), kind);
+    putInterview(kept);
     setOpenInterview(kept.id);
   };
 
@@ -864,6 +872,8 @@ export default function ResumeStudioClient({
                 editorMode="master"
                 onImprove={handleImprove}
                 isImproving={(kind, index) => Boolean(interviewOf(kind, index))}
+                onAddWithAi={handleAddWithAi}
+                isAddingWithAi={(kind) => Boolean(newEntryOf(kind))}
               />
             </div>
           )}

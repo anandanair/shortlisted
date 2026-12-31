@@ -1,6 +1,7 @@
 import { changeAnswer, sanitizeTurns } from "@/lib/plan/interview/engine";
 import { record } from "@/lib/plan/validate";
-import { LIMITS, type Draft, type DraftLine, type EntryIdentity, type ResumeInterview } from "./types";
+import { EMPTY_FORM } from "./entry";
+import { LIMITS, type Draft, type DraftLine, type EntryIdentity, type EntryKind, type NewEntryForm, type ResumeInterview } from "./types";
 
 /** The rules of an interview that is kept in the browser. */
 
@@ -14,9 +15,10 @@ export function stageOf({ draft, started, turns }: Pick<ResumeInterview, "draft"
   return last?.question && !last.answer ? "question" : "waiting";
 }
 
-export const newInterview = (id: string, entry: EntryIdentity): ResumeInterview => ({
+export const newInterview = (id: string, entry: EntryIdentity, form: NewEntryForm | null = null): ResumeInterview => ({
   id,
   entry,
+  form,
   goal: "",
   material: "",
   started: false,
@@ -27,8 +29,16 @@ export const newInterview = (id: string, entry: EntryIdentity): ResumeInterview 
   correction: null,
 });
 
+/** An interview about an entry that isn't on the resume yet. */
+export const newEntryInterview = (id: string, kind: EntryKind): ResumeInterview => newInterview(id, { kind, key: "", content: "" }, EMPTY_FORM);
+
 /** There is something to go on with. */
-export const isWorthKeeping = (i: ResumeInterview): boolean => i.started || Boolean(i.goal.trim() || i.material.trim());
+export const isWorthKeeping = (i: ResumeInterview): boolean =>
+  i.started || [i.goal, i.material, ...Object.values(i.form ?? {})].some((v) => (typeof v === "string" ? v.trim() : v));
+
+/** The user said anything at all. Without it there is nothing to write a new entry from. */
+export const saidSomething = ({ goal, material, turns }: Pick<ResumeInterview, "goal" | "material" | "turns">): boolean =>
+  Boolean(goal.trim() || material.trim()) || turns.some((t) => t.answer && !t.answer.skipped);
 
 /** Sends the answer to the open question. */
 export const withAnswer = (i: ResumeInterview, skipped = false): ResumeInterview => ({
@@ -40,6 +50,21 @@ export const withAnswer = (i: ResumeInterview, skipped = false): ResumeInterview
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((t): t is string => typeof t === "string") : []);
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(record) : []);
+
+function readForm(raw: unknown): NewEntryForm | null {
+  if (!raw || typeof raw !== "object") return null;
+  const f = record(raw);
+  const job = record(f.done_at);
+  return {
+    job_title: text(f.job_title),
+    company: text(f.company),
+    start_date: text(f.start_date),
+    end_date: text(f.end_date),
+    name: text(f.name),
+    date: text(f.date),
+    ...(f.done_at === null ? { done_at: null } : f.done_at ? { done_at: { company: text(job.company), job_title: text(job.job_title) } } : {}),
+  };
+}
 
 function readDraft(raw: unknown): Draft | null {
   const d = record(raw);
@@ -81,6 +106,7 @@ export function readInterviews(saved: string | null): ResumeInterview[] {
       {
         id: text(i.id),
         entry: { kind, key, content: text(content) },
+        form: readForm(i.form),
         goal: text(i.goal),
         material: text(i.material),
         started: i.started === true,

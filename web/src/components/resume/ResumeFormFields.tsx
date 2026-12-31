@@ -44,6 +44,7 @@ import { SectionCard, FormField, AddItemButton } from "./ResumeFormUI";
 import { TagListEditor } from "./TagListEditor";
 import { BulletListEditor } from "./BulletListEditor";
 import { CollapsibleCard } from "./CollapsibleCard";
+import { DoneAtSelect, hasNamedJob, jobKey } from "./DoneAtSelect";
 import {
   CORE_SECTION_KEYS,
   CUSTOM_SECTION_TEMPLATES,
@@ -100,6 +101,10 @@ export interface ResumeFormProps {
   onImprove?: (kind: "experience" | "project", index: number) => void;
   /** An interview about this entry was started earlier. */
   isImproving?: (kind: "experience" | "project", index: number) => boolean;
+  /** Opens the AI interview that writes a new entry. */
+  onAddWithAi?: (kind: "experience" | "project") => void;
+  /** An interview about a new entry was started earlier. */
+  isAddingWithAi?: (kind: "experience" | "project") => boolean;
 }
 
 const CLEAN_BULLET_REGEX = /^[\s•*–—◦▪‣⁃+\-]+/g;
@@ -223,9 +228,6 @@ function InlineAiPolishBar({
   );
 }
 
-const NO_JOB = "none";
-const jobKey = ({ company, job_title }: Experience) => ({ company, job_title });
-
 export function ResumeFormFields({
   formData,
   updateField,
@@ -240,6 +242,8 @@ export function ResumeFormFields({
   aiAssistBusyKey,
   onImprove,
   isImproving,
+  onAddWithAi,
+  isAddingWithAi,
 }: ResumeFormProps) {
   const {
     sectionOrder,
@@ -252,15 +256,6 @@ export function ResumeFormFields({
     (key) => !hiddenSections.has(key),
   );
 
-  const jobOptionOf = (job: Experience | null) => (job ? String(formData.experience.indexOf(job)) : NO_JOB);
-  const jobOptions = [
-    { value: NO_JOB, label: "No job" },
-    ...(formData.experience || []).flatMap((e, i) =>
-      e.company || e.job_title
-        ? [{ value: String(i), label: e.company || e.job_title, description: e.company ? e.job_title : undefined }]
-        : [],
-    ),
-  ];
   /** Projects done at a job stay linked to it when it gets another title or company name. */
   const renameJob = (index: number, change: Partial<Pick<Experience, "company" | "job_title">>) => {
     const before = formData.experience[index];
@@ -274,17 +269,18 @@ export function ResumeFormFields({
     }
   };
 
+  const aiButton = (label: string, onClick: () => void) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex h-11 items-center gap-1.5 rounded-full border border-primary-border bg-primary-soft px-4 text-sm font-semibold text-primary-soft-foreground transition-colors hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:h-8 md:px-3 md:text-xs cursor-pointer"
+    >
+      <Sparkles size={13} aria-hidden />
+      {label}
+    </button>
+  );
   const improveButton = (kind: "experience" | "project", index: number) =>
-    onImprove && (
-      <button
-        type="button"
-        onClick={() => onImprove(kind, index)}
-        className="inline-flex h-11 items-center gap-1.5 rounded-full border border-primary-border bg-primary-soft px-4 text-sm font-semibold text-primary-soft-foreground transition-colors hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:h-8 md:px-3 md:text-xs cursor-pointer"
-      >
-        <Sparkles size={13} aria-hidden />
-        {isImproving?.(kind, index) ? "Continue with AI" : "Improve with AI"}
-      </button>
-    );
+    onImprove && aiButton(isImproving?.(kind, index) ? "Continue with AI" : "Improve with AI", () => onImprove(kind, index));
 
   // Default: EVERYTHING collapsed
   const [sectionsExpanded, setSectionsExpanded] = useState<
@@ -1000,23 +996,31 @@ export function ResumeFormFields({
               );
             })}
 
-            <AddItemButton
-              label="Add Experience Role"
-              onClick={() => {
-                addArrayItem("experience", {
-                  job_title: "",
-                  company: "",
-                  location: "",
-                  start_date: "",
-                  end_date: "",
-                  technologies: [],
-                  bullets: [""],
-                  description: "",
-                  context_notes: "",
-                } as Experience);
-                setExpExpanded((prev) => ({ ...prev, [expCount]: true }));
-              }}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <AddItemButton
+                label="Add Experience Role"
+                onClick={() => {
+                  addArrayItem("experience", {
+                    job_title: "",
+                    company: "",
+                    location: "",
+                    start_date: "",
+                    end_date: "",
+                    technologies: [],
+                    bullets: [""],
+                    description: "",
+                    context_notes: "",
+                  } as Experience);
+                  setExpExpanded((prev) => ({ ...prev, [expCount]: true }));
+                }}
+              />
+              {onAddWithAi &&
+                aiButton(isAddingWithAi?.("experience") ? "Continue with AI" : "Add with AI", () => {
+                  onAddWithAi("experience");
+                  // The new one is open when it arrives.
+                  setExpExpanded((prev) => ({ ...prev, [expCount]: true }));
+                })}
+            </div>
           </div>
         </SectionCard>
       );
@@ -1413,7 +1417,7 @@ export function ResumeFormFields({
                         )
                       }
                     />
-                    {editorMode === "master" && jobOptions.length > 1 && (
+                    {editorMode === "master" && hasNamedJob(formData.experience) && (
                       <div>
                         <label
                           htmlFor={`proj-job-${i}`}
@@ -1422,19 +1426,11 @@ export function ResumeFormFields({
                         >
                           Done at
                         </label>
-                        <AppSelect
+                        <DoneAtSelect
                           id={`proj-job-${i}`}
-                          value={jobOptionOf(projectJob(formData.experience, proj))}
-                          onValueChange={(value) =>
-                            updateNestedField<Project>(
-                              "projects",
-                              i,
-                              "done_at",
-                              value === NO_JOB ? null : jobKey(formData.experience[Number(value)]),
-                            )
-                          }
-                          options={jobOptions}
-                          className="w-full"
+                          experience={formData.experience}
+                          project={proj}
+                          onChange={(doneAt) => updateNestedField<Project>("projects", i, "done_at", doneAt)}
                         />
                       </div>
                     )}
@@ -1528,22 +1524,30 @@ export function ResumeFormFields({
               );
             })}
 
-            <AddItemButton
-              label="Add Project"
-              onClick={() => {
-                addArrayItem("projects", {
-                  name: "",
-                  role: "",
-                  url: "",
-                  date: "",
-                  technologies: [],
-                  bullets: [""],
-                  description: "",
-                  context_notes: "",
-                } as Project);
-                setProjExpanded((prev) => ({ ...prev, [projCount]: true }));
-              }}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <AddItemButton
+                label="Add Project"
+                onClick={() => {
+                  addArrayItem("projects", {
+                    name: "",
+                    role: "",
+                    url: "",
+                    date: "",
+                    technologies: [],
+                    bullets: [""],
+                    description: "",
+                    context_notes: "",
+                  } as Project);
+                  setProjExpanded((prev) => ({ ...prev, [projCount]: true }));
+                }}
+              />
+              {onAddWithAi &&
+                aiButton(isAddingWithAi?.("project") ? "Continue with AI" : "Add with AI", () => {
+                  onAddWithAi("project");
+                  // The new one is open when it arrives.
+                  setProjExpanded((prev) => ({ ...prev, [projCount]: true }));
+                })}
+            </div>
           </div>
         </SectionCard>
       );

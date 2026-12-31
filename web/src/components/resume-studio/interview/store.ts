@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { errorText } from "@/components/plan/client";
 import { makeDraft } from "@/lib/resume-interview/draft";
-import { findEntry } from "@/lib/resume-interview/entry";
+import { placeOf } from "@/lib/resume-interview/entry";
 import { isWorthKeeping, readInterviews } from "@/lib/resume-interview/interview";
 import { buildRequest } from "@/lib/resume-interview/request";
 import type { InterviewReply, ResumeInterview, Wanted } from "@/lib/resume-interview/types";
@@ -112,8 +112,8 @@ export async function goOn(interview: ResumeInterview, resume: Resume, wanted: W
   const { id, entry } = interview;
   if (read().busy[id]) return null;
   putInterview(interview);
-  const index = findEntry(resume, entry);
-  const request = buildRequest(resume, index, interview, wanted);
+  const { resume: shown, index } = placeOf(resume, interview);
+  const request = buildRequest(shown, index, interview, wanted);
   if (!request) return null;
   asked = { id, at: Date.now() };
   set({ busy: { ...read().busy, [id]: wanted }, failed: without(read().failed, id) });
@@ -124,7 +124,7 @@ export async function goOn(interview: ResumeInterview, resume: Resume, wanted: W
     // Thrown away while the AI was thinking.
     if (!now) return null;
     if ("question" in reply) putInterview({ ...now, turns: [...interview.turns, { question: reply.question, answer: null }], draft: null });
-    else putInterview({ ...now, draft: makeDraft(resume, entry.kind, index, reply.draft), corrections: interview.corrections, correction: null });
+    else putInterview({ ...now, draft: makeDraft(shown, entry.kind, index, reply.draft), corrections: interview.corrections, correction: null });
   } catch (err) {
     // Thrown away while the AI was thinking: there is nothing to try again.
     if (!read().interviews.some((i) => i.id === id)) return null;

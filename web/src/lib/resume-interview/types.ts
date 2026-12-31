@@ -1,12 +1,13 @@
 import type { InterviewAnswer, InterviewQuestion, InterviewTurn } from "@/lib/plan/interview/types";
 import type { Untraced } from "@/lib/tailoring/fact-check";
+import type { Project } from "@/types";
 
 export type EntryKind = "experience" | "project";
 
 export const MAX_QUESTIONS = 12;
 
 /** Characters. Longer background material is refused on screen, never cut without saying so. */
-export const LIMITS = { goal: 1000, material: 12_000, answer: 2000, correction: 1000 };
+export const LIMITS = { goal: 1000, material: 12_000, answer: 2000, correction: 1000, field: 150 };
 
 /** Which entry an interview is about. Entries have no id of their own. */
 export interface EntryIdentity {
@@ -15,6 +16,18 @@ export interface EntryIdentity {
   key: string;
   /** What it said, to tell two entries with the same key apart. */
   content: string;
+}
+
+/** The form a new entry starts with. A job uses the first four, a project the rest. */
+export interface NewEntryForm {
+  job_title: string;
+  company: string;
+  start_date: string;
+  end_date: string;
+  name: string;
+  date: string;
+  /** As in `Project`: missing until the user picks, null for no job. */
+  done_at?: Project["done_at"];
 }
 
 /** One line of the draft, next to the lines of the entry it takes the place of. */
@@ -45,6 +58,8 @@ export interface Draft {
 export interface ResumeInterview {
   id: string;
   entry: EntryIdentity;
+  /** For an entry that isn't on the resume yet. Null when it is about an existing one. */
+  form: NewEntryForm | null;
   goal: string;
   material: string;
   /** False while the user still fills in the first screen. */
@@ -67,6 +82,8 @@ export interface InterviewRequest {
   wanted: Wanted;
   entry: {
     kind: EntryKind;
+    /** Nothing is written about it yet. */
+    isNew: boolean;
     about: string;
     bullets: string[];
     technologies: string[];
