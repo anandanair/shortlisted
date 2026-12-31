@@ -2,6 +2,23 @@
 
 All notable changes to **JobTrack** are documented in this file.
 
+## [4.2.0](https://github.com/anandanair/shortlisted/compare/v4.1.1...v4.2.0) (2026-12-31)
+
+
+### Added
+
+* **tailor:** check every AI-written line of a tailored resume ([e74acb1](https://github.com/anandanair/shortlisted/commit/e74acb16490ecd75f9216ce1e6743f02cd1f3de6))
+* **tailor:** check every AI-written line, and use the user's own words when it isn't proven ([5ef85fa](https://github.com/anandanair/shortlisted/commit/5ef85fa710c79c4826e2957f94aa670c648cf2fa))
+* **tailor:** link projects to jobs and check what rewritten lines mean ([a928edc](https://github.com/anandanair/shortlisted/commit/a928edcfbf676e0f449eabb6c7c3885a9c832fa1))
+
+
+### Fixed
+
+* **plan:** any city works as the place, without a LinkedIn ID ([6c42739](https://github.com/anandanair/shortlisted/commit/6c427399d61fddf18c0fc8bc4ef7cd11ebce4915))
+* **plan:** any city works as the place, without a LinkedIn ID ([c4295da](https://github.com/anandanair/shortlisted/commit/c4295da852bb5e7038598d324539cceb83be8bbd))
+* stop background workers opening a terminal window on Windows in dev ([2c9987d](https://github.com/anandanair/shortlisted/commit/2c9987ddcb7132eb6c0d4b071a17923f09309ff2))
+* stop background workers opening a terminal window on Windows in dev ([445749f](https://github.com/anandanair/shortlisted/commit/445749f0d3a14d2df53116ac065d59a848797260))
+
 ## [4.1.1](https://github.com/anandanair/shortlisted/compare/v4.1.0...v4.1.1) (2026-12-30)
 
 
