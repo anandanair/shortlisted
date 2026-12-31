@@ -13,8 +13,9 @@ export function parsePayAmount(text: string): number {
   const typed = text.replace(/[^\d.,]/g, "").replace(/[.,]+$/, "");
   const last = Math.max(typed.lastIndexOf("."), typed.lastIndexOf(","));
   const digits = (part: string) => part.replace(/\D/g, "");
-  // The same mark twice can't be a decimal point: "1,250,000".
-  const isThousands = last < 0 || typed.indexOf(typed[last]) !== last || /^[1-9]\d{0,2}[.,]\d{3}$/.test(typed);
+  // The same mark twice, the last before three digits, separates thousands: "1,250,000". But "12..50" is a slip for 12.50.
+  const isRepeated = typed.indexOf(typed[last]) !== last && /[.,]\d{3}$/.test(typed);
+  const isThousands = last < 0 || isRepeated || /^[1-9]\d{0,2}[.,]\d{3}$/.test(typed);
   const whole = digits(isThousands ? typed : typed.slice(0, last)).slice(0, MAX_DIGITS);
   const cents = isThousands ? "" : digits(typed.slice(last)).slice(0, 2);
   return Number(`${whole || 0}.${cents || 0}`);
