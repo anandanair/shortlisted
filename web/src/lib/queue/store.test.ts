@@ -118,6 +118,23 @@ describe("reading a job", () => {
     }
     expect(await row("1")).toMatchObject({ status: "failed", tries: MAX_TRIES, reason: "Couldn't read the page" });
   });
+
+  it("gives a job that was read in the end all its tries again after a plan change", async () => {
+    let now = new Date("2026-12-26T10:00:00Z");
+    await added();
+    for (let i = 1; i < MAX_TRIES; i++) {
+      await failJob(supabase, (await claim(await row("1"), now))!, "Couldn't be checked", now);
+      now = new Date(now.getTime() + 86_400_000);
+    }
+    const read = (await claim(await row("1"), now))!;
+    await savePost(supabase, read, post);
+    await finishJob(supabase, read, { status: "maybe", planVersion: 1 });
+
+    await recheckOldResults(supabase, 2);
+    const again = (await claim(await row("1"), now))!;
+    await failJob(supabase, again, "Couldn't be checked", now);
+    expect(await row("1")).toMatchObject({ status: "waiting", tries: 1 });
+  });
 });
 
 it("counts today's opened pages in the user's time zone", async () => {
