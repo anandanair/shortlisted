@@ -1,0 +1,107 @@
+import type { Untraced } from "@/lib/tailoring/fact-check";
+import type { Resume } from "@/types";
+import { withoutContact } from "./contact";
+import { entryAt, entryBullets, entryContent, findEntry, type Entry } from "./entry";
+import type { Draft, DraftLine, EntryKind, ResumeInterview, WrittenDraft } from "./types";
+
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Puts the AI's draft next to what the entry says now. Bullets it doesn't mention stay, unless the user says otherwise. */
+export function makeDraft(resume: Resume, kind: EntryKind, index: number, written: WrittenDraft): Draft | null {
+  const entry = entryAt(resume, kind, index);
+  if (!entry) return null;
+  const old = entryBullets(entry);
+  const taken = new Set<number>();
+  const line = (type: DraftLine["kind"], n: number, text: string, marks: Untraced[], before: string[] = []): DraftLine => ({
+    id: `${type}-${n}`,
+    kind: type,
+    old: before,
+    written: text,
+    text,
+    on: true,
+    marks,
+    skill: false,
+  });
+
+  const rows = written.bullets.map((b, n) => {
+    // The AI saw the bullets without contact details, so one it left alone may look different here.
+    const same = old.findIndex((o, i) => !taken.has(i) && (sameText(o, b.text) || sameText(withoutContact(o, resume), b.text)));
+    let places = b.from.map((f) => f - 1).filter((i) => i >= 0 && i < old.length && !taken.has(i));
+    if (places.length === 0 && same >= 0) places = [same];
+    places.forEach((i) => taken.add(i));
+    const untouched = places.length === 1 && places[0] === same;
+    return { places, row: line("bullet", n, untouched ? old[same] : b.text, untouched ? [] : b.marks, places.map((i) => old[i])) };
+  });
+
+  old.forEach((text, i) => {
+    if (taken.has(i)) return;
+    const after = rows.findIndex((r) => r.places.includes(i - 1));
+    rows.splice(i === 0 ? 0 : after >= 0 ? after + 1 : rows.length, 0, {
+      places: [i],
+      row: { ...line("bullet", written.bullets.length + i, "", [], [text]), on: false },
+    });
+  });
+
+  return {
+    base: entryContent(entry),
+    lines: [
+      ...rows.map((r) => r.row),
+      ...written.tools.map((t, n) => line("tool", n, t.text, t.marks)),
+      ...written.notes.map((t, n) => line("note", n, t.text, t.marks)),
+    ],
+  };
+}
+
+/** The marks that still count: a number the user has changed or taken out is theirs now. */
+export const openMarks = (line: DraftLine): Untraced[] => line.marks.filter((m) => line.text.toLowerCase().includes(m.value.toLowerCase()));
+
+/** The line without what is still marked, so only the user's own words back up a next draft. */
+export const keptText = (line: DraftLine): string => openMarks(line).reduce((text, m) => text.split(m.value).join(" "), line.text);
+
+/** What the line puts in the entry. */
+const result = (line: DraftLine): string[] => (!line.on ? line.old : oneLine(line.text) ? [oneLine(line.text)] : []);
+
+export const changesEntry = (line: DraftLine): boolean => JSON.stringify(result(line)) !== JSON.stringify(line.old);
+
+/** The draft was written for what the entry says now. */
+export function isCurrent(resume: Resume, index: number, interview: ResumeInterview): boolean {
+  const entry = entryAt(resume, interview.entry.kind, index);
+  return Boolean(entry && interview.draft?.base === entryContent(entry));
+}
+
+export const isInSkills = (resume: Resume, tool: string): boolean => (resume.skills || []).some((s) => sameText(s, tool));
+
+/** The resume with the accepted lines in this one entry, or null when the entry isn't the one the draft was made for. */
+export function applyDraft(resume: Resume, interview: ResumeInterview): Resume | null {
+  const { draft, entry: identity } = interview;
+  const index = findEntry(resume, identity);
+  if (!draft || index < 0 || !isCurrent(resume, index, interview)) return null;
+
+  const changed = (kind: DraftLine["kind"]) => draft.lines.filter((l) => l.kind === kind);
+  const added = (kind: DraftLine["kind"]) => changed(kind).filter((l) => l.on).flatMap(result);
+  const unique = (list: string[]) => list.filter((t, i) => list.findIndex((o) => sameText(o, t)) === i);
+
+  const change = <T extends Entry>(entry: T): T => {
+    const next = { ...entry };
+    if (changed("bullet").some(changesEntry)) {
+      next.bullets = changed("bullet").flatMap(result);
+      next.description = next.bullets.join("\n");
+    }
+    const tools = entry.technologies || [];
+    const newTools = unique(added("tool")).filter((t) => !tools.some((o) => sameText(o, t)));
+    if (newTools.length > 0) next.technologies = [...tools, ...newTools];
+    const notes = added("note");
+    if (notes.length > 0) next.context_notes = [(entry.context_notes || "").trimEnd(), ...notes].filter(Boolean).join("\n");
+    return next;
+  };
+
+  const newSkills = unique(changed("tool").filter((l) => l.on && l.skill).flatMap(result)).filter((t) => !isInSkills(resume, t));
+  return {
+    ...resume,
+    ...(identity.kind === "experience"
+      ? { experience: resume.experience.map((e, i) => (i === index ? change(e) : e)) }
+      : { projects: resume.projects.map((p, i) => (i === index ? change(p) : p)) }),
+    ...(newSkills.length > 0 ? { skills: [...(resume.skills || []), ...newSkills] } : {}),
+  };
+}

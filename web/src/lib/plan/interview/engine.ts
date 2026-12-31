@@ -37,12 +37,12 @@ export function sanitizeQuestion(raw: unknown): InterviewQuestion | null {
 }
 
 /** An answer to this question. Only options that were offered count; saying nothing is "no preference". */
-export function sanitizeAnswer(raw: unknown, question: InterviewQuestion | null): InterviewAnswer {
+export function sanitizeAnswer(raw: unknown, question: InterviewQuestion | null, maxText: number = PLAN_LIMITS.request): InterviewAnswer {
   const a = record(raw);
   const given = cleanList(a.choices, 10, 160).filter((c) => question?.options.includes(c));
   const answer = {
     choices: question?.multiple ? given : given.slice(0, 1),
-    text: cleanBlock(a.text, PLAN_LIMITS.request),
+    text: cleanBlock(a.text, maxText),
     skipped: false,
   };
   if (a.skipped === true || (question && isBlank(answer))) return { choices: [], text: "", skipped: true };
@@ -84,11 +84,11 @@ export function isPickedTopic(turns: InterviewTurn[], at: number): boolean {
   return Boolean(before && !before.question && before.answer?.text.startsWith(askAbout("")));
 }
 
-export function sanitizeTurns(raw: unknown): InterviewTurn[] {
+export function sanitizeTurns(raw: unknown, maxText?: number): InterviewTurn[] {
   return (Array.isArray(raw) ? raw : []).map((item) => {
     const t = record(item);
     const question = sanitizeQuestion(t.question);
-    return { question, answer: t.answer ? sanitizeAnswer(t.answer, question) : null };
+    return { question, answer: t.answer ? sanitizeAnswer(t.answer, question, maxText) : null };
   });
 }
 

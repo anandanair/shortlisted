@@ -15,6 +15,11 @@ import {
   hydrateResumeSectionFields,
 } from "@/lib/resume-sections";
 import { ResumeFormFields } from "@/components/resume/ResumeFormFields";
+import { entryAt, entryName, findEntry, identify } from "@/lib/resume-interview/entry";
+import { isWorthKeeping, newInterview } from "@/lib/resume-interview/interview";
+import type { EntryKind } from "@/lib/resume-interview/types";
+import { ImproveDialog } from "./interview/ImproveDialog";
+import { putInterview, useInterviews } from "./interview/store";
 import PreviewPane from "@/components/resume/PreviewPane";
 import ResumeStyleSidebar from "./ResumeStyleSidebar";
 import {
@@ -263,6 +268,31 @@ export default function ResumeStudioClient({
       arr.splice(index, 1);
       return { ...prev, [section]: arr };
     });
+  };
+
+  // --- AI interview about one experience or project ---
+  const { interviews } = useInterviews();
+  const [openInterview, setOpenInterview] = useState<string | null>(null);
+  const interviewOf = (kind: EntryKind, index: number) =>
+    interviews.find((i) => i.entry.kind === kind && isWorthKeeping(i) && findEntry(formData, i.entry) === index);
+
+  const handleImprove = (kind: EntryKind, index: number) => {
+    const entry = entryAt(formData, kind, index);
+    if (!entry) return;
+    if (!entryName(entry)) {
+      toast.info(kind === "experience" ? "Add a job title or company first." : "Add a project name first.");
+      return;
+    }
+    const identity = identify(entry, kind);
+    if (findEntry(formData, identity) !== index) {
+      toast.info("Another entry looks exactly the same. Change one of them first.");
+      return;
+    }
+    // Not crypto.randomUUID: a phone on the home network has no secure connection, so it isn't there.
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    const kept = interviewOf(kind, index) ?? newInterview(id, identity);
+    putInterview({ ...kept, entry: identity });
+    setOpenInterview(kept.id);
   };
 
   // --- Persona Handlers (global style settings) ---
@@ -832,6 +862,8 @@ export default function ResumeStudioClient({
                 removeArrayItem={removeArrayItem}
                 moveArrayItem={moveArrayItem}
                 editorMode="master"
+                onImprove={handleImprove}
+                isImproving={(kind, index) => Boolean(interviewOf(kind, index))}
               />
             </div>
           )}
@@ -867,6 +899,16 @@ export default function ResumeStudioClient({
       />
 
       {uploadDialog}
+
+      <ImproveDialog
+        id={openInterview}
+        resume={formData}
+        onAccept={(next) => {
+          setFormData(next);
+          toast.success("Added to the editor", { description: "Save when you're happy with it." });
+        }}
+        onClose={() => setOpenInterview(null)}
+      />
 
       {/* Default AI Tailoring Preferences Modal */}
       <AppDialog

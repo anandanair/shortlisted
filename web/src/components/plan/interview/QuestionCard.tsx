@@ -16,12 +16,14 @@ export function QuestionCard({
   answer,
   onChange,
   onSubmit,
+  maxLength = PLAN_LIMITS.request,
 }: {
   question: InterviewQuestion;
   answer: InterviewAnswer;
   onChange: (answer: InterviewAnswer) => void;
   /** Ctrl or Cmd + Enter in the text field. */
   onSubmit: () => void;
+  maxLength?: number;
 }) {
   const id = useId();
   const { options, multiple } = question;
@@ -75,7 +77,7 @@ export function QuestionCard({
           id={id}
           rows={2}
           value={answer.text}
-          maxLength={PLAN_LIMITS.request}
+          maxLength={maxLength}
           onChange={(e) => onChange({ ...answer, text: e.target.value, skipped: false })}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {

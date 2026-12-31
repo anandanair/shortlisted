@@ -1,0 +1,318 @@
+import { describe, expect, it } from "vitest";
+import type { InterviewTurn } from "@/lib/plan/interview/types";
+import type { Experience, Project, Resume } from "@/types";
+import { nextStep, readRequest, sourcesOf } from "./ask";
+import { withoutContact } from "./contact";
+import { applyDraft, changesEntry, isCurrent, makeDraft, openMarks } from "./draft";
+import { entryBullets, findEntry, identify } from "./entry";
+import { failureMessage } from "./failure";
+import { isWorthKeeping, newInterview, readInterviews, stageOf, withAnswer } from "./interview";
+import { buildRequest } from "./request";
+import { LIMITS, MAX_QUESTIONS, type DraftLine, type EntryKind, type InterviewRequest, type ResumeInterview, type WrittenDraft } from "./types";
+
+const job = (more: Partial<Experience> = {}): Experience => ({
+  job_title: "Ward clerk",
+  company: "City Hospital",
+  location: "Leeds",
+  start_date: "2021",
+  end_date: "2023",
+  technologies: ["Excel"],
+  bullets: ["Helped with patient records.", "Answered 40 calls a day.", "Ordered supplies."],
+  description: "Helped with patient records.\nAnswered 40 calls a day.\nOrdered supplies.",
+  context_notes: "Night shifts.",
+  ...more,
+});
+const project: Project = { name: "Rota", role: "Maker", date: "2022", technologies: null, bullets: ["Built a rota sheet."], description: null, done_at: { company: "City Hospital", job_title: "Ward clerk" } };
+const resume = (more: Partial<Resume> = {}): Resume =>
+  ({
+    name: "Ann Lee",
+    email: "ann@lee.com",
+    phone: "+44 7911 123456",
+    location: "Leeds",
+    summary: "",
+    skills: ["Excel"],
+    experience: [job(), job({ job_title: "Porter", company: "Old Mill", start_date: "2019", bullets: ["Moved patients safely."], context_notes: "" })],
+    projects: [project],
+    education: [],
+    certifications: [],
+    languages: [],
+    links: { linkedin: "https://linkedin.com/in/annlee", github: "", portfolio: "" },
+    ...more,
+  }) as unknown as Resume;
+
+const q = (text: string, options: string[] = []) => ({ reaction: "", text, help: "", multiple: false, options });
+const turn = (text: string, answer: string): InterviewTurn => ({ question: q(text), answer: { choices: [], text: answer, skipped: !answer } });
+const interview = (r: Resume, more: Partial<ResumeInterview> = {}, kind: EntryKind = "experience", index = 0): ResumeInterview => ({
+  ...newInterview("a", identify((kind === "experience" ? r.experience : r.projects)[index], kind)),
+  started: true,
+  ...more,
+});
+const request = (more: Partial<ResumeInterview> = {}, wanted: "ask" | "draft" = "ask"): InterviewRequest => {
+  const r = resume();
+  return buildRequest(r, 0, interview(r, more), wanted)!;
+};
+
+const noDraft = { bullets: [], tools: [], notes: [] };
+const asks = (text: string) => ({ type: "question", question: q(text), draft: noDraft });
+const writes = (draft: object) => ({ type: "draft", question: q(""), draft: { ...noDraft, ...draft } });
+const ai = (...answers: (object | string)[]) => {
+  const prompts: string[] = [];
+  const llm = async ({ prompt }: { prompt: string }) => {
+    prompts.push(prompt);
+    const next = answers.shift();
+    if (next === undefined) throw new Error("The AI was asked more often than expected");
+    return typeof next === "string" ? next : JSON.stringify(next);
+  };
+  return { llm, prompts };
+};
+
+describe("asking", () => {
+  it("asks on, and gives the AI the entry, the wish, the material and the answers", async () => {
+    const { llm, prompts } = ai(asks("How many patients?"));
+    const input = request({ goal: "Make it less vague", material: "We moved to Epic.", turns: [turn("What did you do?", "Kept the records")] });
+    expect(await nextStep(input, llm)).toMatchObject({ question: { text: "How many patients?" } });
+    for (const text of ["Ward clerk, City Hospital, Leeds. 2021 - 2023", "2. Answered 40 calls a day.", "Night shifts.", "Make it less vague", "We moved to Epic.", "Kept the records", "Moved patients safely."]) {
+      expect(prompts[0]).toContain(text);
+    }
+  });
+
+  it(`stops after ${MAX_QUESTIONS} questions, even when the AI wants to ask on`, async () => {
+    const turns = Array.from({ length: MAX_QUESTIONS }, (_, i) => turn(`Question ${i}?`, "Yes"));
+    const last = ai(asks("One more?"));
+    expect(await nextStep(request({ turns: turns.slice(1) }), last.llm)).toHaveProperty("question");
+
+    const { llm, prompts } = ai({ ...asks("One more?"), draft: { ...noDraft, notes: ["A fact"] } });
+    expect(await nextStep(request({ turns }), llm)).toHaveProperty("draft");
+    expect(prompts[0]).toContain("Don't ask anything else");
+  });
+
+  it("writes the draft when the AI repeats itself or the user wants it now", async () => {
+    const repeated = ai(asks("what did you do"), writes({ bullets: [{ text: "Kept records.", from: [1] }] }));
+    expect(await nextStep(request({ turns: [turn("What did you do?", "")] }), repeated.llm)).toHaveProperty("draft");
+    expect(repeated.prompts).toHaveLength(2);
+
+    const now = ai(writes({ bullets: [{ text: "Kept records.", from: [1] }] }));
+    await nextStep(request({}, "draft"), now.llm);
+    expect(now.prompts[0]).toContain("Don't ask anything else");
+  });
+
+  it("gives an error for an answer it can't use, so the user can try again", async () => {
+    for (const answer of ["", "Sorry, I can't.", asks(""), writes({})]) await expect(nextStep(request(), ai(answer).llm)).rejects.toThrow("couldn't be read");
+  });
+
+  it("reads what the browser sends, and refuses a request without an entry", () => {
+    expect(readRequest({})).toBeNull();
+    const sent = request({ goal: "x", turns: [turn("A?", "b")] });
+    expect(readRequest(JSON.parse(JSON.stringify(sent)))).toEqual(sent);
+    expect(readRequest({ ...sent, material: "x".repeat(LIMITS.material + 5) })?.material).toHaveLength(LIMITS.material);
+  });
+
+  it("shows the AI its last draft and what was wrong with it", async () => {
+    const r = resume();
+    const draft = makeDraft(r, "experience", 0, { bullets: [{ text: "Kept 90 records.", from: [1], marks: [{ kind: "number", value: "90" }] }], tools: [], notes: [{ text: "Busy ward", marks: [] }] })!;
+    draft.lines = draft.lines.map((l) => (l.kind === "note" ? { ...l, on: false } : l.written.includes("90") ? { ...l, text: "Kept 90 records in Epic." } : l));
+    const input = buildRequest(r, 0, interview(r, { draft, corrections: ["Shorter please"] }), "draft")!;
+    // What the user typed counts as theirs. The number that is still marked doesn't.
+    expect(sourcesOf(input)).toContain("records in Epic.");
+    expect(sourcesOf(input)).not.toContain("90");
+    const { llm, prompts } = ai(writes({ notes: ["Used Epic for 90 records"] }));
+    expect(await nextStep(input, llm)).toMatchObject({ draft: { notes: [{ marks: [{ kind: "number", value: "90" }] }] } });
+    expect(prompts[0]).toContain("Shorter please");
+    expect(prompts[0]).toContain("- Busy ward (they don't want this)");
+    expect(prompts[0]).toContain("- Ordered supplies.\n");
+  });
+});
+
+describe("contact details", () => {
+  it("never go to the AI, wherever they were typed", async () => {
+    const secret = "ann@lee.com, 07911 123456 or +44 7911-123456, linkedin.com/in/annlee";
+    const r = resume({ experience: [job({ bullets: [`Call ${secret}`], context_notes: secret }), job({ company: "B", bullets: [secret] })] });
+    const input = buildRequest(r, 0, interview(r, { goal: secret, material: `Boss: boss@corp.co.uk ${secret}`, turns: [turn("Who?", secret)], corrections: [secret] }), "ask")!;
+    const { llm, prompts } = ai(writes({ notes: ["Busy"] }));
+    await nextStep(input, llm);
+    for (const text of [JSON.stringify(input), prompts[0]]) expect(text).not.toMatch(/ann@|123456|annlee|boss@|Ann Lee/);
+  });
+
+  it("leaves other numbers alone", () => {
+    const text = "Moved 2,000,000 records from 2019 to 2021, up +15% (C++20 2019-2021), saving $1,250,000.";
+    expect(withoutContact(text, resume())).toBe(text);
+  });
+});
+
+describe("marking what the user never gave", () => {
+  const draftOf = async (draft: object, more: Partial<ResumeInterview> = {}) => {
+    const reply = await nextStep(request(more, "draft"), ai(writes(draft)).llm);
+    return (reply as { draft: WrittenDraft }).draft;
+  };
+  const values = (line: { marks: { value: string }[] }) => line.marks.map((m) => m.value);
+
+  it("marks numbers and tools from nowhere, and leaves those from the entry, the material and the answers", async () => {
+    const { bullets, tools, notes } = await draftOf(
+      {
+        bullets: [
+          { text: "Answered 40 calls a day and cut waiting by 30%.", from: [2] },
+          { text: "Moved 1,200 files to Epic with three colleagues in Salesforce.", from: [] },
+        ],
+        tools: ["Epic", "Tableau", "excel"],
+        notes: ["Trained 6 people"],
+      },
+      { material: "Moved 1200 files", turns: [turn("Which system? Tableau?", "Epic, with three colleagues")] }
+    );
+    expect(bullets.map(values)).toEqual([["30%"], ["Salesforce"]]);
+    // A tool that is only in the AI's question isn't the user's.
+    expect(tools).toEqual([{ text: "Epic", marks: [] }, { text: "Tableau", marks: [{ kind: "name", value: "Tableau" }] }]);
+    expect(notes.map(values)).toEqual([["6"]]);
+  });
+
+  it("drops a mark once the user changes that part", () => {
+    const line = { text: "Cut waiting by 30%", marks: [{ kind: "number", value: "30%" }] } as DraftLine;
+    expect(openMarks(line)).toHaveLength(1);
+    expect(openMarks({ ...line, text: "Cut waiting by 20%" })).toEqual([]);
+  });
+
+  it("cleans up what the AI wrote", async () => {
+    const { bullets, notes } = await draftOf({
+      bullets: [{ text: "- Kept\n records. [removed]", from: [1, 1, 9, "2"] }, { text: "kept records.", from: [] }, { text: " " }],
+      notes: ["night shifts.", "Busy"],
+    });
+    expect(bullets).toEqual([{ text: "Kept records.", from: [1], marks: [] }]);
+    expect(notes.map((n) => n.text)).toEqual(["Busy"]);
+  });
+});
+
+describe("the draft next to the entry", () => {
+  const plain = (text: string, from: number[] = []) => ({ text, from, marks: [] });
+  const written: WrittenDraft = {
+    bullets: [plain("Answered 40 calls a day.", [2]), plain("Kept patient records for two wards.", [1]), plain("Trained new clerks.")],
+    tools: [{ text: "Epic", marks: [] }, { text: "SAP", marks: [] }],
+    notes: [{ text: "The ward was new.", marks: [] }],
+  };
+  const setup = (change: (l: DraftLine) => DraftLine = (l) => l) => {
+    const r = resume();
+    const draft = makeDraft(r, "experience", 0, written)!;
+    return { r, made: interview(r, { draft: { ...draft, lines: draft.lines.map(change) } }) };
+  };
+
+  it("keeps a bullet the AI left out, unless the user removes it", () => {
+    const { r, made } = setup();
+    expect(made.draft!.lines.filter((l) => l.kind === "bullet").map((l) => [l.old, l.text, l.on])).toEqual([
+      [["Answered 40 calls a day."], "Answered 40 calls a day.", true],
+      [["Ordered supplies."], "", false],
+      [["Helped with patient records."], "Kept patient records for two wards.", true],
+      [[], "Trained new clerks.", true],
+    ]);
+    expect(applyDraft(r, made)!.experience[0].bullets).toContain("Ordered supplies.");
+    const removed = setup((l) => (l.old[0] === "Ordered supplies." ? { ...l, on: true } : l));
+    expect(applyDraft(r, removed.made)!.experience[0].bullets).not.toContain("Ordered supplies.");
+  });
+
+  it("changes only this entry, and the skills only when ticked", () => {
+    const { r, made } = setup((l) => (l.text === "Epic" ? { ...l, skill: true } : l));
+    const before = JSON.stringify(r);
+    const next = applyDraft(r, made)!;
+    const bullets = ["Answered 40 calls a day.", "Ordered supplies.", "Kept patient records for two wards.", "Trained new clerks."];
+    expect(next).toEqual({
+      ...r,
+      skills: ["Excel", "Epic"],
+      experience: [
+        { ...r.experience[0], bullets, description: bullets.join("\n"), technologies: ["Excel", "Epic", "SAP"], context_notes: "Night shifts.\nThe ward was new." },
+        r.experience[1],
+      ],
+    });
+    expect(JSON.stringify(r)).toBe(before);
+  });
+
+  it("uses edited text, and drops what the user doesn't want", () => {
+    const { r, made } = setup((l) =>
+      l.text.startsWith("Trained") ? { ...l, text: " Trained two\nclerks. " } : l.old.length > 0 || l.kind === "tool" ? { ...l, on: l.text.startsWith("Answered") } : { ...l, text: "" }
+    );
+    const [entry] = applyDraft(r, made)!.experience;
+    expect(entry.bullets).toEqual(["Answered 40 calls a day.", "Ordered supplies.", "Helped with patient records.", "Trained two clerks."]);
+    expect(entry.technologies).toEqual(["Excel"]);
+    expect(entry.context_notes).toBe("Night shifts.");
+  });
+
+  it("merges bullets, and gives both back when that is dropped", () => {
+    const r = resume();
+    const draft = makeDraft(r, "experience", 0, { bullets: [plain("Kept records and answered 40 calls a day.", [1, 2]), plain("Ordered supplies.")], tools: [], notes: [] })!;
+    expect(draft.lines.map(changesEntry)).toEqual([true, false]);
+    expect(applyDraft(r, interview(r, { draft }))!.experience[0].bullets).toEqual(["Kept records and answered 40 calls a day.", "Ordered supplies."]);
+    const off = { ...draft, lines: draft.lines.map((l, i) => (i === 0 ? { ...l, on: false } : l)) };
+    expect(applyDraft(r, interview(r, { draft: off }))).toEqual(r);
+  });
+
+  it("keeps a contact detail the AI didn't see", () => {
+    const r = resume({ experience: [job({ bullets: ["Ran helpdesk@ward.org alone."] })] });
+    const [line] = makeDraft(r, "experience", 0, { bullets: [plain("Ran [removed] alone.", [1])], tools: [], notes: [] })!.lines;
+    expect(line.text).toBe("Ran helpdesk@ward.org alone.");
+  });
+
+  it("works for a project too", () => {
+    const r = resume();
+    const draft = makeDraft(r, "project", 0, { bullets: [plain("Built a rota sheet for 12 nurses.", [1])], tools: [{ text: "Excel", marks: [] }], notes: [] })!;
+    const next = applyDraft(r, interview(r, { draft }, "project"))!;
+    expect(next.projects[0]).toMatchObject({ name: "Rota", bullets: ["Built a rota sheet for 12 nurses."], technologies: ["Excel"], done_at: project.done_at });
+    expect(next.experience).toBe(r.experience);
+    expect(buildRequest(r, 0, interview(r, {}, "project"), "ask")!.entry.about).toBe("Rota, Maker. 2022. Done at City Hospital, Ward clerk");
+  });
+});
+
+describe("never on another entry", () => {
+  const draftFor = (r: Resume) => interview(r, { draft: makeDraft(r, "experience", 0, { bullets: [{ text: "New.", from: [], marks: [] }], tools: [], notes: [] }) });
+
+  it("finds the entry again after moving or renaming it", () => {
+    const r = resume();
+    const { entry } = interview(r);
+    expect(findEntry({ ...r, experience: [r.experience[1], r.experience[0]] }, entry)).toBe(1);
+    expect(findEntry({ ...r, experience: [r.experience[1], { ...r.experience[0], company: "Leeds Hospital" }] }, entry)).toBe(1);
+  });
+
+  it("gives up when the entry is gone, or two look the same", () => {
+    const r = resume();
+    const made = draftFor(r);
+    expect(applyDraft({ ...r, experience: [r.experience[1]] }, made)).toBeNull();
+    expect(applyDraft({ ...r, experience: [r.experience[0], r.experience[0]] }, made)).toBeNull();
+    expect(applyDraft({ ...r, experience: [r.experience[0], { ...r.experience[0], bullets: ["Other"] }] }, made)?.experience[0].bullets).toContain("New.");
+    const empty = resume({ experience: [job({ bullets: [], description: null, technologies: [], context_notes: "" })] });
+    expect(findEntry({ ...empty, experience: [{ ...empty.experience[0], company: "Elsewhere" }] }, interview(empty).entry)).toBe(-1);
+  });
+
+  it("refuses a draft for text that has changed since", () => {
+    const r = resume();
+    const made = draftFor(r);
+    expect(isCurrent(r, 0, made)).toBe(true);
+    const edited = { ...r, experience: [job({ bullets: ["Typed by hand."] }), r.experience[1]] };
+    expect(isCurrent(edited, 0, made)).toBe(false);
+    expect(applyDraft(edited, made)).toBeNull();
+    expect(entryBullets(edited.experience[0])).toEqual(["Typed by hand."]);
+  });
+});
+
+describe("kept in the browser", () => {
+  it("reads back everything, half an answer included", () => {
+    const r = resume();
+    const open: ResumeInterview = interview(r, { goal: "g", material: "m", turns: [turn("A?", "b"), { question: q("C?", ["D", "E"]), answer: null }], answer: { choices: ["D"], text: "and" } });
+    const drafted = { ...open, id: "b", correction: "Shorter", corrections: ["x"], draft: makeDraft(r, "experience", 0, { bullets: [{ text: "Kept 9.", from: [1], marks: [{ kind: "number", value: "9" }] }], tools: [], notes: [] }) };
+    expect(readInterviews(JSON.stringify([open, drafted]))).toEqual([open, drafted]);
+    expect([open, drafted].map(stageOf)).toEqual(["question", "draft"]);
+    expect(stageOf(withAnswer(open))).toBe("waiting");
+    expect(withAnswer(open).turns[1].answer).toEqual({ choices: ["D"], text: "and", skipped: false });
+    expect(withAnswer(open, true).turns[1].answer).toEqual({ choices: [], text: "", skipped: true });
+  });
+
+  it("leaves out what it can't read", () => {
+    for (const saved of [null, "", "{", "7", '[1, {"id":"x"}, {"id":"x","entry":{"kind":"other","key":""}}]']) expect(readInterviews(saved)).toEqual([]);
+    expect(isWorthKeeping(newInterview("a", interview(resume()).entry))).toBe(false);
+  });
+});
+
+describe("when the AI fails", () => {
+  it("says what to do in plain words", () => {
+    expect(failureMessage(new Error("LLM API key not configured. Please configure your AI provider"))).toBe("Add an AI key in Settings first.");
+    expect(failureMessage(new Error("LLM provider not configured."))).toBe("Add an AI key in Settings first.");
+    expect(failureMessage(Object.assign(new Error("OpenAI API error (401): no"), { status: 401 }))).toContain("didn't accept your key");
+    expect(failureMessage(Object.assign(new Error("quota per day"), { status: 429 }))).toContain("limit for today");
+    expect(failureMessage(Object.assign(new Error("slow down"), { status: 429 }))).toContain("limit for now");
+    expect(failureMessage(new Error("The AI's answer couldn't be read."))).toContain("Try again in a moment");
+  });
+});

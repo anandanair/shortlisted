@@ -96,6 +96,10 @@ export interface ResumeFormProps {
   masterResume?: Resume | null;
   onAiAssist?: (req: InlineAiAssistRequest) => Promise<void>;
   aiAssistBusyKey?: string | null;
+  /** Opens the AI interview about this entry. */
+  onImprove?: (kind: "experience" | "project", index: number) => void;
+  /** An interview about this entry was started earlier. */
+  isImproving?: (kind: "experience" | "project", index: number) => boolean;
 }
 
 const CLEAN_BULLET_REGEX = /^[\s•*–—◦▪‣⁃+\-]+/g;
@@ -234,6 +238,8 @@ export function ResumeFormFields({
   masterResume,
   onAiAssist,
   aiAssistBusyKey,
+  onImprove,
+  isImproving,
 }: ResumeFormProps) {
   const {
     sectionOrder,
@@ -267,6 +273,18 @@ export function ResumeFormFields({
       updateNestedField<Experience>("experience", index, field as keyof Experience, value);
     }
   };
+
+  const improveButton = (kind: "experience" | "project", index: number) =>
+    onImprove && (
+      <button
+        type="button"
+        onClick={() => onImprove(kind, index)}
+        className="inline-flex h-11 items-center gap-1.5 rounded-full border border-primary-border bg-primary-soft px-4 text-sm font-semibold text-primary-soft-foreground transition-colors hover:bg-primary/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:h-8 md:px-3 md:text-xs cursor-pointer"
+      >
+        <Sparkles size={13} aria-hidden />
+        {isImproving?.(kind, index) ? "Continue with AI" : "Improve with AI"}
+      </button>
+    );
 
   // Default: EVERYTHING collapsed
   const [sectionsExpanded, setSectionsExpanded] = useState<
@@ -831,6 +849,7 @@ export function ResumeFormFields({
                     }))
                   }
                 >
+                  {improveButton("experience", i)}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <FormField
                       label="Job Title"
@@ -1333,6 +1352,7 @@ export function ResumeFormFields({
                     }))
                   }
                 >
+                  {improveButton("project", i)}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <FormField
                       label="Project Name"

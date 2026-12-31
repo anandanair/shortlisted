@@ -96,6 +96,30 @@ export function factChecker(master: Resume): (tailored: TailoredContent) => Fact
   };
 }
 
+/** A number or name that the sources don't have. */
+export interface Untraced {
+  kind: FactProblem["kind"];
+  /** As written in the text. */
+  value: string;
+}
+
+/** Finds the numbers and names in a text, or a tool on its own, that these sources don't mention. */
+export function sourceChecker(sources: string, workYears = 0) {
+  const text = sameLevels(sources);
+  const [names, numbers, ordinary] = [readNameSource(text), readSourceNumbers(text), readOrdinaryWords(text)];
+  return {
+    text(written: string): Untraced[] {
+      const line = sameLevels(written);
+      const found: Untraced[] = [
+        ...readNumbers(line).filter((n) => !isNumberSupported(n, numbers, workYears)).map((n): Untraced => ({ kind: "number", value: n.raw })),
+        ...readNames(line).filter((n) => !isOrdinary(n, ordinary) && !isNameSupported(n, names)).map((n): Untraced => ({ kind: "name", value: n.raw })),
+      ];
+      return found.filter((f, i) => found.findIndex((o) => o.value.toLowerCase() === f.value.toLowerCase()) === i);
+    },
+    tool: (name: string): Untraced[] => (isSkillSupported(name, names) ? [] : [{ kind: "name", value: name }]),
+  };
+}
+
 /** Skills the master mentions, in any form. */
 export function keepKnownSkills(master: Resume, skills: string[]): string[] {
   const names = read(readMaster(master).whole).names;
