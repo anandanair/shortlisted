@@ -103,6 +103,7 @@ A site with a JSON or RSS feed needs a description, not code.
 3. Add it to `definitions/index.ts` (one import, one line).
 4. `npm test` says what is wrong with it, in plain words. A country no other site covers also needs its names in `web/src/lib/plan/countries.ts`.
 5. Add a small made-up sample of the feed in `samples/` and a test like the one for Arbeitnow in `reader.test.ts`. Tests never call the real site.
+6. Read the real feed once by hand and compare it with the sample. Look at where the jobs link to (other addresses of the site go in `hosts`) and whether some texts come escaped.
 
 In existing plans the new site is listed, switched off.
 

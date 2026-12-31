@@ -38,14 +38,13 @@ const HTML = /<\/?[a-z][a-z0-9]*(\s[^<>]*)?\/?>|&lt;\/?[a-z]/i;
 
 export const holdsHtml = (text: string | null | undefined): boolean => HTML.test(text ?? "");
 
-/** A job that shows the site changed. `homepage` is the site's own address. */
-export function isBadJob(job: Pick<ScrapedJob, "job_title" | "company" | "description" | "application_url"> | null, homepage: string): boolean {
+/** A job that shows the site changed. `hosts` are the site's own ones. */
+export function isBadJob(job: Pick<ScrapedJob, "job_title" | "company" | "description" | "application_url"> | null, hosts: string[]): boolean {
   if (!job?.job_title || !job.company) return true;
   if ([job.job_title, job.company, job.description].some(holdsHtml)) return true;
   if (!job.application_url) return false;
-  const home = new URL(homepage).hostname.replace(/^www\./, "");
   const host = new URL(job.application_url).hostname;
-  return host !== home && !host.endsWith(`.${home}`);
+  return !hosts.map((own) => own.replace(/^www\./, "")).some((own) => host === own || host.endsWith(`.${own}`));
 }
 
 /** Why these answers are suspicious, or null. A site that refuses or doesn't answer isn't: see `silence`. */
@@ -60,9 +59,9 @@ export function suspicion(checks: ListCheck[], gaveJobsLately: boolean): BrokenK
   return sum("jobs") === 0 && read.length === checks.length && gaveJobsLately ? "no_jobs" : null;
 }
 
-/** Why nothing could be read, when the site refused or didn't answer every time. */
+/** Why nothing could be read, when the site refused or didn't answer every time. A list that gave its first pages wasn't silent. */
 export const silence = (checks: ListCheck[]): BrokenKind | null =>
-  checks.length > 0 && checks.every(({ failure }) => failure === "refused" || failure === "no_answer") ? checks[0].failure : null;
+  checks.length > 0 && checks.every(({ failure, items }) => items === 0 && (failure === "refused" || failure === "no_answer")) ? checks[0].failure : null;
 
 // ---- What is remembered between visits, next to when each search ran (search_term_runs) ----
 

@@ -58,6 +58,9 @@ it("reads Arbeitnow's list", async () => {
     application_url: "https://www.arbeitnow.com/jobs/companies/beispiel-klinik/pflegefachkraft-berlin-100001",
   });
   expect(jobs[1].workplace_type).toBe("remote");
+  // Some texts come escaped, and jobs link to the site's address in their country. Neither is a problem.
+  expect(jobs[1].description).toBe("You keep the London office running & tidy.\n\nFind more [jobs in London](https://www.arbeitnow.co.uk)");
+  expect(pages[0].bad).toBe(0);
   expect(jobs[2].location).toBeNull();
   expect(calls[0].url).toBe("https://www.arbeitnow.com/api/job-board-api?page=1");
   expect(calls[0].init.headers).toMatchObject({ "User-Agent": USER_AGENT });

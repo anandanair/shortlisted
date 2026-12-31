@@ -31,7 +31,9 @@ describe("suspicious", () => {
 });
 
 it("a site is silent when no list could be read", () => {
-  expect(silence([list({ failure: "refused" }), list({ failure: "no_answer" })])).toBe("refused");
+  const none = { items: 0, jobs: 0 };
+  expect(silence([list({ failure: "refused", ...none }), list({ failure: "no_answer", ...none })])).toBe("refused");
+  expect(silence([list({ failure: "refused" })])).toBeNull(); // its first page came, only a later one didn't
   expect(silence([list({ failure: "refused" }), list()])).toBeNull();
   expect(silence([list({ failure: "unexpected" })])).toBeNull();
   expect(silence([])).toBeNull();
@@ -55,14 +57,15 @@ it("is broken for one day", () => {
 
 it("knows a job that shows the site changed", () => {
   const job = { job_title: "Nurse", company: "Clinic", description: "Ward work", application_url: "https://remoteOK.com/remote-jobs/1" };
-  const bad = (more: object) => isBadJob({ ...job, ...more }, "https://www.remoteok.com");
+  const bad = (more: object) => isBadJob({ ...job, ...more }, ["www.remoteok.com", "www.remoteok.co.uk"]);
   expect(bad({})).toBe(false);
   expect(bad({ application_url: null, description: null })).toBe(false);
   expect(bad({ application_url: "https://jobs.remoteok.com/1" })).toBe(false);
+  expect(bad({ application_url: "https://remoteok.co.uk/1" })).toBe(false);
   expect(bad({ application_url: "https://notremoteok.com/1" })).toBe(true);
   expect(bad({ title: "", job_title: "" })).toBe(true);
   expect(bad({ company: "<b>Clinic</b>" })).toBe(true);
-  expect(isBadJob(null, "https://remoteok.com")).toBe(true);
+  expect(isBadJob(null, ["remoteok.com"])).toBe(true);
 });
 
 it("finds leftover HTML, not ordinary text", () => {

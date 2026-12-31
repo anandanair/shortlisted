@@ -8,6 +8,7 @@
   "reason": "Jobs in Germany and nearby countries",
   "format": "json",
   "lists": [{ "name": "newest", "url": "https://www.arbeitnow.com/api/job-board-api?page={page}", "firstPage": 1, "maxPages": 3 }],
+  "hosts": ["www.arbeitnow.co.uk", "www.arbeitnow.fr", "www.arbeitnow.ch", "www.arbeitnow.nl"],
   "items": "data",
   "idPrefix": "arbeitnow_",
   "maxAgeDays": 30,

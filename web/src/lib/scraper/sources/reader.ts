@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
 import { readTextCapped } from "@/lib/net/safe-fetch";
-import { convertHtmlToMarkdown } from "../html-to-markdown";
+import { convertHtmlToMarkdown, unescapeHtml } from "../html-to-markdown";
 import type { ScrapedJob } from "../types";
 import { conversionOf, type JobRules, type ListDefinition, type SiteDefinition, type ValueRule } from "./definition";
 import { isBadJob } from "./health";
@@ -112,7 +112,8 @@ function convert(text: string, as: ReturnType<typeof conversionOf>): string | nu
     case "text":
       return text;
     case "html":
-      return convertHtmlToMarkdown(text) || null;
+      // Some sites send a few of their texts escaped. Those start with a tag; one in the middle is just text.
+      return convertHtmlToMarkdown(/^&lt;[a-z]/i.test(text) ? unescapeHtml(text) : text) || null;
     case "number":
       return Number.isFinite(Number(text)) ? Number(text) : null;
     case "unix_seconds": {
@@ -181,13 +182,14 @@ function toJob(item: Item, definition: SiteDefinition): ScrapedJob | null {
 function readPage(body: string, definition: SiteDefinition, now: number): ListPage {
   const items = definition.format === "rss" ? rssItems(body) : jsonItems(body, definition);
   const oldest = now - definition.maxAgeDays * DAY_MS;
+  const ownHosts = [new URL(definition.homepage).hostname, ...(definition.hosts ?? [])];
   let bad = 0;
   const jobs = items.flatMap((item) => {
     let job: ScrapedJob | null = null;
     try {
       job = toJob(item, definition);
     } catch {} // one bad item never stops the others
-    if (isBadJob(job, definition.homepage)) bad++;
+    if (isBadJob(job, ownHosts)) bad++;
     return job && !(Date.parse(job.posted_at ?? "") < oldest) ? [job] : [];
   });
   return { jobs, items: items.length, bad };

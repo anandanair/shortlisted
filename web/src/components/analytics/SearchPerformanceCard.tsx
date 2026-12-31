@@ -12,12 +12,12 @@ import { card, cardHint, cardTitle, pillLink } from "./ui";
 
 const fmt = (n: number) => n.toLocaleString();
 
-/** How each search did over the last 30 days, with an opt-in anonymous share. */
 const isFeedSource = (source: string) => {
   const site = siteOfSource(source);
   return Boolean(site && isFeed(site));
 };
 
+/** How each search did over the last 30 days, with an opt-in anonymous share. */
 export default function SearchPerformanceCard({ perf, plan }: { perf: SearchPerformance; plan: SearchPlan | null }) {
   const { searches, totals } = perf;
   const groups = groupByDirection(searches, plan);

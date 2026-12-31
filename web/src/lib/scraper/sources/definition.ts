@@ -64,7 +64,7 @@ export interface SiteDefinition {
   offReason?: string;
   format: (typeof FORMATS)[number];
   lists: ListDefinition[];
-  /** Other hosts the lists may redirect to. */
+  /** The site's other addresses. Its lists may redirect there, and its jobs may link there. */
   hosts?: string[];
   /** JSON only: the field that holds the jobs. Empty when the answer itself is the list. */
   items?: string;
