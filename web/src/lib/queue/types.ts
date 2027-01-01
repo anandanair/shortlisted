@@ -1,9 +1,10 @@
 import type { ScrapedJob } from "@/lib/scraper/types";
+import type { SiteSource } from "@/lib/scraper/sources/registry";
 import type { SorterAnswers } from "@/lib/sorter/types";
 
 /** The job queue: every job a site showed, until it is read and compared with the plan. */
 
-export type QueueSource = "linkedin" | "careers_future" | "remote_ok" | "greenhouse" | "lever" | "ashby";
+export type QueueSource = SiteSource;
 
 export type QueueStatus = "waiting" | "reading" | "good" | "maybe" | "no" | "not_opened" | "closed" | "failed";
 

@@ -1,30 +1,30 @@
 # Releasing Shortlisted
 
-Changes are merged to `main` at any time and reach users once a week, on a fixed day. A release is never needed just to try something on your own computer.
+Finished changes collect on the branch `next` and reach users once a week, on a fixed day. A release is never needed just to try something on your own computer.
 
 ## From change to release
 
-1. **Work on a branch.** Add a notes fragment if users can notice the change ([how](../release-notes/README.md)).
+1. **Work on a branch** from `next`. Add a notes fragment if users can notice the change ([how](../release-notes/README.md)).
 2. **Try it** in the checkout, with a [copy of your app's data](DEVELOPMENT.md#working-next-to-an-installed-app).
-3. **Merge it to `main`** when CI is green. `main` only accepts pull requests. This releases nothing. It only updates the release PR, `chore(release): vX.Y.Z`.
-4. **Try it in your installed app** if it only shows there, or if you want it before the release: [`npm run test-build`](DEVELOPMENT.md#trying-a-change-in-your-installed-app-windows). `npm run test-build:undo` puts the official version back.
-5. **Merge the release PR** on release day.
+3. **Merge it into `next`** when CI is green. This releases nothing. Work from the issue queue gets there by itself ([how](WORK-QUEUE.md#merging-into-next)).
+4. **Try it in your installed app** if it only shows there, or if you want it before the release: [`npm run test-build`](DEVELOPMENT.md#trying-a-change-in-your-installed-app-windows) from `next`. `npm run test-build:undo` puts the official version back.
+5. **On release day, merge `next` into `main`** with a merge commit. This updates the release PR, `chore(release): vX.Y.Z`.
+6. **Merge the release PR.**
 
-No release PR means there is nothing for users to get. Skip that week.
-
-Work from the issue queue is tested together in one build: see [WORK-QUEUE.md](WORK-QUEUE.md#for-the-maintainer).
+Nothing in `next` that users can notice means there is nothing for them to get. Skip that week.
 
 ## The day before
 
-- [ ] Open the release PR. Do the version and the list of changes look right?
-- [ ] On an up-to-date `main`, read the notes users will see: `npx tsx web/scripts/release-notes.ts next`
-- [ ] Run `npm run test-build` from `main` and use the app: open Home, Jobs and Settings, let one search finish, and try each change in the notes.
-- [ ] Something is wrong? Fix it on a branch, or revert it. If neither is quick, release a week later.
-- [ ] From now until the release, merge only fixes for problems you found here.
+- [ ] Open the pull request from `next` into `main`. Do the version and the list of changes look right?
+- [ ] Read the notes users will see in it, or on an up-to-date `next`: `npx tsx web/scripts/release-notes.ts next`
+- [ ] Run `npm run test-build` from `next` and use the app: open Home, Jobs and Settings, let one search finish, and try each change in the notes.
+- [ ] Something is wrong? Fix it on a branch, or take it out of `next`. If neither is quick, release a week later.
+- [ ] From now until the release, only fixes for problems you found here should go into `next`.
 
 ## Release day
 
-- [ ] Check that CI is green on the release PR, then merge it. GitHub builds the installers (about 25 minutes) and publishes the release when every file is there. Until then it is a draft that users don't see.
+- [ ] Merge the pull request from `next` with a merge commit.
+- [ ] Check the release PR, then merge it. GitHub builds the installers (about 25 minutes) and publishes the release when every file is there. Until then it is a draft that users don't see.
 - [ ] Check that the [latest release](https://github.com/anandanair/shortlisted/releases/latest) is the new version and its notes read well.
 - [ ] Update your installed app from inside the app, like a user would. **Settings → Finding Jobs → App updates** should show the new version, without "test build".
 - [ ] Let one search finish in the updated app.
@@ -45,7 +45,7 @@ Release on any day, without waiting, when users:
 - can't start or update the app, or
 - get clearly wrong results.
 
-Merge the fix, try it with `npm run test-build`, then merge the release PR. Everything else on `main` goes out with it, so check that too.
+Branch from `main` and open the pull request into `main`, so nothing from `next` goes out with it. Merge the fix, try it with `npm run test-build`, then merge the release PR. Afterwards merge `main` into `next` (a run does this by itself).
 
 **A published release is broken?** Set it back to a draft, so nobody else gets it: `gh release edit vX.Y.Z --draft=true`. Then release the fix as a new version. Apps that already updated don't go back to an older version.
 

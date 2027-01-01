@@ -80,6 +80,11 @@ function getBuiltinFontSet(
   };
 }
 
+/** Start of the names a bundled font family is registered under. */
+export function pdfFontPrefix(fontId: FontFamilyOption): string {
+  return `rf_${fontId.replace(/[^a-zA-Z0-9]/g, "_")}`;
+}
+
 /**
  * Registers a resume font family (if bundled TTF) on the given PDFDocument
  * instance and returns the font names to pass to `doc.font(...)`.
@@ -106,7 +111,7 @@ export function registerPdfFontFamily(
   const boldItalicBuf =
     readFontFile(path.join(meta.dir, meta.files.boldItalic)) || boldBuf;
 
-  const prefix = `rf_${meta.id.replace(/[^a-zA-Z0-9]/g, "_")}`;
+  const prefix = pdfFontPrefix(meta.id);
   const names: PdfFontSet = {
     regular: `${prefix}_Regular`,
     bold: `${prefix}_Bold`,

@@ -1,7 +1,7 @@
+import { coversPlace } from "./countries";
 import {
   emptyPlan,
   enabledDirections,
-  isSingaporePlan,
   JOB_TYPES,
   LIKE_TOPICS,
   PLAN_LIMITS,
@@ -111,10 +111,10 @@ function sanitizeLocations(value: unknown): PlanLocation[] {
 
 function sanitizeSalaryFloor(value: unknown): PlanSalaryFloor | null {
   const s = record(value);
-  const amount = Number(s.amount);
+  const amount = Math.round(Number(s.amount) * 100) / 100;
   const currency = cleanText(s.currency, 3).toUpperCase();
   if (!Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency)) return null;
-  return { amount: Math.round(amount), currency, period: s.period === "year" ? "year" : "month" };
+  return { amount, currency, period: s.period === "year" ? "year" : "month" };
 }
 
 function sanitizeLikes(value: unknown): PlanLike[] {
@@ -175,8 +175,8 @@ export function sanitizePlan(raw: unknown): SearchPlan {
     sources: sanitizeSources(p.sources),
     companies: cleanList(p.companies, 100),
   };
-  // MyCareersFuture only lists Singapore jobs.
-  if (!isSingaporePlan(plan)) plan.sources = plan.sources.filter((s) => s.id !== "careers_future");
+  // A site is only in plans for places it has jobs in.
+  plan.sources = plan.sources.filter((s) => coversPlace(s.id, plan.locations[0]?.name));
   return plan;
 }
 

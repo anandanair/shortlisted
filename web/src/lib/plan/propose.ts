@@ -91,6 +91,6 @@ export async function nextChangeStep(input: ChangeInput, llm: SuggestionLLM, noM
   }
   if (answer?.type !== "change" || !Array.isArray(answer.edits)) throw new Error("The AI's answer couldn't be read.");
   const brief = cleanBlock(answer.brief, PLAN_LIMITS.brief) || plan.brief;
-  const next = preparePlan(applyPlanEdits({ ...plan, brief }, answer.edits));
+  const next = preparePlan(applyPlanEdits({ ...plan, brief }, answer.edits), plan);
   return JSON.stringify(next) === JSON.stringify(preparePlan(plan)) ? { unchanged: true } : { plan: next };
 }

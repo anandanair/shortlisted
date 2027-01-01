@@ -2,7 +2,7 @@
 
 Add or improve one experience or project in the master resume by answering questions, in place of explaining it to an outside chatbot and pasting the answer back.
 
-Agreed with the maintainer in December 2026. Not built yet: [#76](https://github.com/anandanair/shortlisted/issues/76) improves an existing entry, [#77](https://github.com/anandanair/shortlisted/issues/77) adds a new one. The issues have the "done when". This file holds what both share and why.
+Agreed with the maintainer in December 2026 and built in [#76](https://github.com/anandanair/shortlisted/issues/76), which improves an existing entry, and [#77](https://github.com/anandanair/shortlisted/issues/77), which adds a new one. The issues have the "done when". This file holds what both share and why.
 
 ## How it goes
 

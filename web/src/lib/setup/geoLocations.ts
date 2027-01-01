@@ -1,3 +1,5 @@
+import { countryNames, currencyOfCountry, find, plain } from "../plan/country-names";
+
 export interface GeoLocationItem {
   id?: string;
   name: string;
@@ -165,6 +167,40 @@ function containsWholePhrase(text: string, phrase: string): boolean {
   return ` ${text} `.includes(` ${phrase} `);
 }
 
+/** Like `containsWholePhrase`, but "New London" isn't London. */
+function namesPlace(text: string, phrase: string): boolean {
+  return containsWholePhrase(` ${text} `.replaceAll(` new ${phrase} `, " | "), phrase);
+}
+
+const US_STATE_CODES = new Set(
+  ("al ak az ar ca co ct de fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa " +
+    "wv wi wy dc").split(" ")
+);
+const PROVINCE_CODES = new Set("ab bc mb nb nl ns on pe qc sk".split(" "));
+/** State codes that people also write for a country: "Toronto, CA", "Delhi, IN". */
+const COUNTRY_CODES: Record<string, string> = { ca: "CAD", in: "INR" };
+
+/** Currencies of a state or province code after a comma: "London, ON", "London, KY 40741". */
+function currenciesOfCodes(text: string): string[] {
+  return text.split(",").slice(1).flatMap((part) => {
+    const code = /^([a-z]{2})( .*\d.*)?$/.exec(normalizeLocationText(part))?.[1];
+    if (!code) return [];
+    return [US_STATE_CODES.has(code) && "USD", PROVINCE_CODES.has(code) && "CAD", COUNTRY_CODES[code]].filter((c) => typeof c === "string");
+  });
+}
+
+/**
+ * True when a text names a country, state or province, and none in the preset's country: "London,
+ * Ontario" isn't in the United Kingdom. Countries are told apart by currency, which is enough here:
+ * no two presets in different countries share one.
+ */
+function isInAnotherCountry(text: string, preset: GeoLocationItem): boolean {
+  const own = currencyOfCountry.get(plain(preset.country));
+  if (!own) return false; // Worldwide
+  const named = [...find(plain(text), countryNames), ...currenciesOfCodes(text)].filter((c) => c !== null);
+  return named.length > 0 && !named.includes(own);
+}
+
 /**
  * Resolves a given location string and optional existing Geo ID against known presets and aliases.
  *
@@ -208,14 +244,16 @@ export function resolveGeoLocation(
   //    only ever match exactly: as substrings they turned "Austin" or "Berlin" into India and
   //    "San Francisco, CA" into Canada. A fuzzy match never overrides a Geo ID the user
   //    already chose (e.g. "London, Ontario" with its own Geo ID). Only the part before the first
-  //    comma counts, so "Osaka, Japan" stays Osaka instead of becoming all of Japan.
+  //    comma counts, so "Osaka, Japan" stays Osaka instead of becoming all of Japan. The rest can
+  //    still rule a match out: "London, Ontario" isn't in the UK.
   if (!hasTrustedExistingGeoId) {
     const mainPart = normalizeLocationText(trimmed.split(",")[0]) || normalized;
-    const phraseMatch = PRESET_GEO_LOCATIONS.find((p) =>
-      [p.name, p.country, ...(p.aliases || [])].some((candidate) => {
-        const phrase = normalizeLocationText(candidate);
-        return phrase.length >= 4 && containsWholePhrase(mainPart, phrase);
-      })
+    const phraseMatch = PRESET_GEO_LOCATIONS.find(
+      (p) =>
+        [p.name, p.country, ...(p.aliases || [])].some((candidate) => {
+          const phrase = normalizeLocationText(candidate);
+          return phrase.length >= 4 && namesPlace(mainPart, phrase);
+        }) && !isInAnotherCountry(trimmed, p)
     );
     if (phraseMatch) {
       return { name: phraseMatch.name, geoId: phraseMatch.geo_id, isPreset: true };
@@ -228,6 +266,12 @@ export function resolveGeoLocation(
 
   // Guard against stale Singapore Geo ID when location is non-Singapore
   if (!isSingapore && strGeoId === SINGAPORE_GEO_ID) {
+    return { name: trimmed, geoId: "", isPreset: false };
+  }
+
+  // The same for the Geo ID of any other place in the list, such as the UK's for "London, Ontario"
+  const presetOfGeoId = PRESET_GEO_LOCATIONS.find((p) => p.geo_id === strGeoId);
+  if (presetOfGeoId && isInAnotherCountry(trimmed, presetOfGeoId)) {
     return { name: trimmed, geoId: "", isPreset: false };
   }
 

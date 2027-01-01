@@ -18,6 +18,8 @@ export interface QueueStatusInfo {
   waiting: number;
   next: NextCheck;
   problem: QueueProblem | null;
+  /** Names of job sites that don't work today. Left out when all do. */
+  brokenSites?: string[];
 }
 
 /** What the button says when only the user can fix it. */
@@ -27,6 +29,12 @@ export const PROBLEM_LABELS: Record<QueueProblem["kind"], string> = {
   limit: "AI limit reached",
   linkedin: "LinkedIn rests",
 };
+
+/** What the button says instead of "Report", or null when nothing needs a look. */
+export function buttonProblem({ problem, brokenSites = [] }: QueueStatusInfo): string | null {
+  if (problem && needsUser(problem)) return PROBLEM_LABELS[problem.kind];
+  return brokenSites.length === 0 ? null : brokenSites.length === 1 ? `${brokenSites[0]} isn't working` : `${brokenSites.length} job sites aren't working`;
+}
 
 /** LinkedIn's rest ends by itself and isn't worth a warning. */
 export const needsUser = ({ kind }: QueueProblem): boolean => kind !== "linkedin";

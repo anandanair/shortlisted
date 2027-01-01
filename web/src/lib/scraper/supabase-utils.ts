@@ -3,6 +3,7 @@ import { companyKey } from "./company-key";
 import { ScrapedJob, LinkedInConfig, CareersFutureConfig } from "./types";
 import { Resume } from "@/types";
 import { resolveGeoLocation } from "../setup/geoLocations";
+import { coversPlace } from "../plan/countries";
 import { careersFutureEmploymentTypes, JOB_TYPE_CODES, WORK_MODE_CODES } from "../plan/from-settings";
 import { loadRunPlan, type RunPlan } from "../plan/run-plan";
 import type { SearchPlan } from "../plan/types";
@@ -88,10 +89,8 @@ export async function loadScraperSettings(
 
     const place = plan.locations[0];
     const resolvedGeo = resolveGeoLocation(place?.name, place?.geoId);
-    const isSingapore = resolvedGeo.name.toLowerCase().includes("singapore");
-    // MyCareersFuture only has Singapore jobs.
     const sources = plan.sources
-      .filter((s) => s.enabled && (isSingapore || s.id !== "careers_future"))
+      .filter((s) => s.enabled && coversPlace(s.id, resolvedGeo.name))
       .map((s) => s.id as string);
 
     const effectiveGeoId = resolvedGeo.geoId

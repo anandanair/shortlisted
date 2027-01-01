@@ -44,6 +44,7 @@ import { emitHabitChanged } from "@/lib/habit-events";
 import { markJobApplied, recordApply, tailorResume, undoJobApplied, withTailoredResume } from "@/lib/apply/actions";
 import { setGoneFromList, updateRememberedJob } from "@/lib/jobs-list-memory";
 import { jobFormUrl } from "@/lib/apply/job-link";
+import { siteName, siteOfSource } from "@/lib/scraper/sources/registry";
 import { postedOn } from "@/lib/job-format";
 
 export interface JobDetailViewProps {
@@ -389,16 +390,9 @@ export default function JobDetailView({
   };
 
   const jobLink = jobFormUrl(job);
+  const site = siteOfSource(job.provider || "linkedin");
   const providerName =
-    job.provider === "careers_future"
-      ? "MyCareersFuture"
-      : job.provider === "remote_ok"
-        ? "RemoteOK"
-        : job.provider === "linkedin" || !job.provider
-          ? "LinkedIn"
-          : job.provider === "imported"
-            ? "Added by you"
-            : "Company site";
+    job.provider === "imported" ? "Added by you" : site ? siteName(site, "job") : "Company site";
   const found = job.scraped_at ? new Date(job.scraped_at) : null;
   const salary =
     job.salary_min || job.salary_max

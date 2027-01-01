@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { isFeed, SITES } from "@/lib/scraper/sources/registry";
 
 export interface FilterOption {
   value: string;
@@ -10,12 +11,7 @@ export interface FilterOption {
 
 export const PROVIDER_OPTIONS: FilterOption[] = [
   { value: "all", label: "All sources" },
-  { value: "linkedin", label: "LinkedIn" },
-  { value: "careers_future", label: "MyCareersFuture" },
-  { value: "greenhouse", label: "Greenhouse" },
-  { value: "lever", label: "Lever" },
-  { value: "ashby", label: "Ashby" },
-  { value: "remote_ok", label: "RemoteOK" },
+  ...[...SITES.filter((site) => !isFeed(site)), ...SITES.filter(isFeed)].flatMap((site) => site.sources.map(({ id, name }) => ({ value: id, label: name }))),
   { value: "imported", label: "Added by you" },
 ];
 
