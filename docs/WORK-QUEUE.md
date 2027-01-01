@@ -137,7 +137,7 @@ The tester uses the app and reports. It changes no code, so what the reviewer re
 
 1. Comment "Claude: testing". Read the issue and the pull request's text, not the code: a user doesn't know it either.
 2. Check out the branch and merge the newest `next` into it, without pushing (an urgent fix: `main`). If they clash, that is a failed test. Run `npm run install:web` and `npm run build`. If `next` brought anything new, run the four checks too.
-3. Start the app on a temporary data folder, like `startServer` in [`capture-screenshots.ts`](../web/scripts/capture-screenshots.ts) does, and use it with Playwright. Turn on demo mode for sample data. Without it the app is empty, as for a new user.
+3. Start the app on a temporary data folder, like `startServer` in [`capture-screenshots.ts`](../web/scripts/capture-screenshots.ts) does, and use it with Playwright. Turn on demo mode for sample data. Without it the app is empty, as for a new user. Does a step need an AI? See "Testing with an AI" below.
 4. Go through every step under "To try", on a computer (1440 × 900) and a phone (390 × 844).
 5. Then try to break it, for about as long: empty and very long input, odd characters, a double click, going back, a reload halfway, dark mode. Open the pages next to it, and look for errors in the browser console.
 6. **Is it about a job site with a public feed?** Read one page of the real feed with the branch's own code, and compare the jobs with the sample: missing fields, raw HTML, links to elsewhere. One page per issue, never LinkedIn, never a whole visit. Don't commit or post what came back, only counts and field names. If the network blocks it, put it on the maintainer's list.
@@ -150,6 +150,16 @@ The tester uses the app and reports. It changes no code, so what the reviewer re
 - Sent back twice already? Set `question` and tell the maintainer what keeps going wrong.
 - Not sure whether something is a mistake or meant that way? Put it on the maintainer's list. Don't send it back for taste.
 - Never say something works without having done it.
+
+### Testing with an AI
+
+The tester's environment (`Shortlisted-tester`) has a Fireworks key for testing in `FIREWORKS_TEST_KEY`, and the model in `FIREWORKS_TEST_MODEL`. The builder has neither. Use them when the change needs an AI, such as setup, a plan change, tailoring or an interview.
+
+- Start the app on a new temporary data folder, as in step 3, with `SHORTLISTED_BACKGROUND_RUNS=off`. Don't use demo mode: it blocks setup and hides the AI settings.
+- **Keep job sites out of it.** The end of setup starts a real search. Before opening the app, have Playwright's `context.route` abort every request to `/api/system/local-schedule`, `/api/system/trigger-workflow` and `/api/job-search`. Never start a search any other way.
+- In setup, choose Fireworks AI and type the key and the model. Use only a made-up resume and made-up jobs. For a job, use "Add a job" with a link on `example.com`, and type the details.
+- Never print, commit or post the key, and take no screenshot while it can be seen. Delete the data folder at the end.
+- No key, a refused key or the spend limit reached? Test as without it, say why, and put the AI steps on the maintainer's list. Never send an issue back or hold a merge for that.
 
 ### Merging into `next`
 
