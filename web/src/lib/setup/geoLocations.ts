@@ -176,7 +176,7 @@ function namesPlace(text: string, phrase: string): boolean {
 /** Words for remote work that aren't part of a place's name. "Global" only counts alone: "Bonifacio Global City" is a place. */
 const REMOTE = "remote(?:ly)?|worldwide|anywhere|work from home|work from anywhere|wfh";
 /** Words around them that say nothing about the place: "fully remote jobs in". */
-const AROUND_REMOTE = "fully|100 ?%?|only|first|based|jobs?|roles?|positions?|work|working|from|in the world|in|within|or|and|hybrid|on-?site";
+const AROUND_REMOTE = "fully|100 ?%?|only|first|based|jobs?|roles?|positions?|work|working|from|in the world|in|within|or|and|hybrid|on-?site|ok|friendly|possible|no|not";
 const WORD_START = "(?<![\\p{L}\\p{N}])";
 const WORD_END = "(?![\\p{L}\\p{N}])";
 const HAS_REMOTE = new RegExp(`${WORD_START}(?:${REMOTE})${WORD_END}`, "iu");
@@ -184,6 +184,8 @@ const LEADING = new RegExp(`^[^\\p{L}\\p{N}]*(?:${REMOTE}|${AROUND_REMOTE})${WOR
 const TRAILING = new RegExp(`[^\\p{L}\\p{N}]*${WORD_START}(?:${REMOTE}|${AROUND_REMOTE})[^\\p{L}\\p{N}]*$`, "iu");
 /** "Anywhere except India" isn't India. */
 const REMOTE_EXCEPT = new RegExp(`${WORD_START}(?:${REMOTE}|global)[^\\p{L}\\p{N}]+(?:except|excluding|but|outside|not)${WORD_END}`, "iu");
+/** A state code that is also one of the words above: "Portland, OR Remote", "Columbus, IN Remote". */
+const STATE_BEFORE_REMOTE = /^(?:OR|IN|OK)(?= )/;
 /** Parts between commas that name no place. */
 const NO_PLACE = /^(?:global|hybrid|on-?site|any (?:country|location|place|time ?zone))$/i;
 
@@ -194,16 +196,20 @@ const NO_PLACE = /^(?:global|hybrid|on-?site|any (?:country|location|place|time 
 function placeBesideRemote(text: string): string | null {
   if (REMOTE_EXCEPT.test(text)) return "";
   let namesRemote = false;
-  const places = text.split(/[,;:|/()[\]]|\s[-–—]\s/).flatMap((part) => {
+  const places = text.split(/[,;:|/()[\]]|\s[-–—]\s/).flatMap((part, index) => {
     let place = part.trim();
     if (HAS_REMOTE.test(place)) {
       const before = place;
+      const state = index > 0 ? STATE_BEFORE_REMOTE.exec(place)?.[0] : undefined;
       // Only from the ends, so that a place's own name stays whole.
       for (let previous = ""; previous !== place; ) {
         previous = place;
         place = place.replace(LEADING, "").replace(TRAILING, "");
       }
-      if (!HAS_REMOTE.test(place) && place !== before) namesRemote = true;
+      if (!HAS_REMOTE.test(place) && place !== before) {
+        namesRemote = true;
+        place ||= state ?? "";
+      }
     }
     if (/^global$/i.test(place)) namesRemote = true;
     if (!place || NO_PLACE.test(place)) return [];

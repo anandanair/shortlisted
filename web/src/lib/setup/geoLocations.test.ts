@@ -59,6 +59,7 @@ describe("resolveGeoLocation", () => {
     "Remote, Canada", "Canada, Remote", "Remote - Canada", "Remote (Canada)", "Canada (remote)", "Remote Canada", "Remote-Canada", "Fully remote, Canada",
     "Worldwide, Canada", "Global, Canada", "Anywhere, Canada", "Anywhere in Canada", "Work from home, Canada", "Canada, WFH", "Remote or hybrid, Canada",
     "REMOTE , CANADA", "Remote, Worldwide, Canada", "Remote, Toronto", "Remote, Canada only",
+    "Remote OK, Canada", "Remote friendly, Canada", "Canada, remote possible", "Not remote, Canada", "Canada, no remote",
   ])("keeps the country in %s", (place) => {
     expect(resolveGeoLocation(place)).toEqual(resolveGeoLocation("Canada"));
     expect(resolveGeoLocation(place, "92000000")).toEqual(resolveGeoLocation("Canada"));
@@ -73,7 +74,8 @@ describe("resolveGeoLocation", () => {
 
   it.each([
     ["Remote, Portugal", "Portugal"], ["Portugal, Remote", "Portugal"], ["Remote (Lisbon, Portugal)", "Lisbon, Portugal"], ["Remote, Osaka, Japan", "Osaka, Japan"],
-    ["Remote, London, Ontario", "London, Ontario"], ["Remote, Gary, IN", "Gary, IN"], ["Portland, OR, Remote", "Portland, OR"], ["Remote, The Hague", "The Hague"],
+    ["Remote, London, Ontario", "London, Ontario"], ["Remote, Gary, IN", "Gary, IN"], ["Portland, OR, Remote", "Portland, OR"],
+    ["Portland, OR Remote", "Portland, OR"], ["Columbus, IN Remote", "Columbus, IN"], ["Tulsa, OK (Remote)", "Tulsa, OK"], ["Lisbon, or remote", "Lisbon"], ["Remote, The Hague", "The Hague"],
     ["Work from home, Zürich", "Zürich"], ["Remote, 東京", "東京"], ["Remote, Stratford-upon-Avon", "Stratford-upon-Avon"],
     ["Bonifacio Global City", "Bonifacio Global City"], ["Global City, Taguig", "Global City, Taguig"],
   ])("doesn't turn %s into Worldwide", (place, name) => {
