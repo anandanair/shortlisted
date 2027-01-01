@@ -152,6 +152,7 @@ export const PRESET_GEO_LOCATIONS: GeoLocationItem[] = [
 ];
 
 const SINGAPORE_GEO_ID = "102454443";
+const WORLDWIDE = "Worldwide / Remote";
 
 /** Lowercases, turns separators ("/", ",", "-", ".") into spaces and collapses whitespace. */
 function normalizeLocationText(value: string): string {
@@ -170,6 +171,51 @@ function containsWholePhrase(text: string, phrase: string): boolean {
 /** Like `containsWholePhrase`, but "New London" isn't London. */
 function namesPlace(text: string, phrase: string): boolean {
   return containsWholePhrase(` ${text} `.replaceAll(` new ${phrase} `, " | "), phrase);
+}
+
+/** Words for remote work that aren't part of a place's name. "Global" only counts alone: "Bonifacio Global City" is a place. */
+const REMOTE = "remote(?:ly)?|worldwide|anywhere|work from home|work from anywhere|wfh";
+/** Words around them that say nothing about the place: "fully remote jobs in". */
+const AROUND_REMOTE = "fully|100 ?%?|only|first|based|jobs?|roles?|positions?|work|working|from|in the world|in|within|or|and|hybrid|on-?site|ok|friendly|possible|no|not";
+const WORD_START = "(?<![\\p{L}\\p{N}])";
+const WORD_END = "(?![\\p{L}\\p{N}])";
+const HAS_REMOTE = new RegExp(`${WORD_START}(?:${REMOTE})${WORD_END}`, "iu");
+const LEADING = new RegExp(`^[^\\p{L}\\p{N}]*(?:${REMOTE}|${AROUND_REMOTE})${WORD_END}[^\\p{L}\\p{N}]*`, "iu");
+const TRAILING = new RegExp(`[^\\p{L}\\p{N}]*${WORD_START}(?:${REMOTE}|${AROUND_REMOTE})[^\\p{L}\\p{N}]*$`, "iu");
+/** "Anywhere except India" isn't India. */
+const REMOTE_EXCEPT = new RegExp(`${WORD_START}(?:${REMOTE}|global)[^\\p{L}\\p{N}]+(?:except|excluding|but|outside|not)${WORD_END}`, "iu");
+/** A state code that is also one of the words above: "Portland, OR Remote", "Columbus, IN Remote". */
+const STATE_BEFORE_REMOTE = /^(?:OR|IN|OK)(?= )/;
+/** Parts between commas that name no place. */
+const NO_PLACE = /^(?:global|hybrid|on-?site|any (?:country|location|place|time ?zone))$/i;
+
+/**
+ * The place in a text that also names remote work: "Canada" for "Remote, Canada" and "Anywhere in
+ * Canada". Empty when it names no place, null when it doesn't name remote work.
+ */
+function placeBesideRemote(text: string): string | null {
+  if (REMOTE_EXCEPT.test(text)) return "";
+  let namesRemote = false;
+  const places = text.split(/[,;:|/()[\]]|\s[-–—]\s/).flatMap((part, index) => {
+    let place = part.trim();
+    if (HAS_REMOTE.test(place)) {
+      const before = place;
+      const state = index > 0 ? STATE_BEFORE_REMOTE.exec(place)?.[0] : undefined;
+      // Only from the ends, so that a place's own name stays whole.
+      for (let previous = ""; previous !== place; ) {
+        previous = place;
+        place = place.replace(LEADING, "").replace(TRAILING, "");
+      }
+      if (!HAS_REMOTE.test(place) && place !== before) {
+        namesRemote = true;
+        place ||= state ?? "";
+      }
+    }
+    if (/^global$/i.test(place)) namesRemote = true;
+    if (!place || NO_PLACE.test(place)) return [];
+    return [place.replace(/^the (?=(?:us|usa|uk|uae|united)(?![\p{L}\p{N}]))/iu, "").replace(/ only$/i, "")];
+  });
+  return namesRemote ? places.join(", ") : null;
 }
 
 const US_STATE_CODES = new Set(
@@ -235,7 +281,9 @@ export function resolveGeoLocation(
       normalizeLocationText(p.country) === normalized ||
       (p.aliases || []).some((a) => normalizeLocationText(a) === normalized)
   );
-  if (exactMatch) {
+  // Text in another script is lost in the comparison: "Remote, 東京" looks like "Remote".
+  const besideRemote = placeBesideRemote(trimmed);
+  if (exactMatch && !(exactMatch.name === WORLDWIDE && besideRemote)) {
     return { name: exactMatch.name, geoId: exactMatch.geo_id, isPreset: true };
   }
 
@@ -246,10 +294,14 @@ export function resolveGeoLocation(
   //    already chose (e.g. "London, Ontario" with its own Geo ID). Only the part before the first
   //    comma counts, so "Osaka, Japan" stays Osaka instead of becoming all of Japan. The rest can
   //    still rule a match out: "London, Ontario" isn't in the UK.
+  //    Worldwide is only for a text that names no place: "Remote, Canada" is Canada.
   if (!hasTrustedExistingGeoId) {
+    if (besideRemote !== null) return resolveGeoLocation(besideRemote || WORLDWIDE);
+
     const mainPart = normalizeLocationText(trimmed.split(",")[0]) || normalized;
     const phraseMatch = PRESET_GEO_LOCATIONS.find(
       (p) =>
+        p.name !== WORLDWIDE &&
         [p.name, p.country, ...(p.aliases || [])].some((candidate) => {
           const phrase = normalizeLocationText(candidate);
           return phrase.length >= 4 && namesPlace(mainPart, phrase);
@@ -296,7 +348,9 @@ export interface PlaceOptions {
  * "us") never match inside a word: they offered India for "Berlin".
  */
 export function placeOptions(locations: GeoLocationItem[], text: string): PlaceOptions {
-  const typed = text.trim().replace(/\s+/g, " ");
+  const whole = text.trim().replace(/\s+/g, " ");
+  // "Remote, Can" offers what "Can" does.
+  const typed = placeBesideRemote(whole) || whole;
   const query = normalizeLocationText(typed);
   // Text in another script has no letters left to compare, but is still a place.
   if (!query) return { completions: typed ? [] : locations, typed: typed || null, mentioned: [] };
@@ -304,7 +358,7 @@ export function placeOptions(locations: GeoLocationItem[], text: string): PlaceO
   const namesOf = (l: GeoLocationItem) => [l.name, l.country, ...(l.aliases ?? [])].map(normalizeLocationText);
   const completions = locations.filter((l) => namesOf(l).some((name) => ` ${name}`.includes(` ${query}`)));
   const mentioned = locations.filter(
-    (l) => !completions.includes(l) && namesOf(l).some((name) => name.length >= 4 && containsWholePhrase(query, name))
+    (l) => !completions.includes(l) && namesOf(l).some((name) => name.length >= 4 && containsWholePhrase(normalizeLocationText(whole), name))
   );
   const known = resolveGeoLocation(typed).isPreset || locations.some((l) => normalizeLocationText(l.name) === query);
   return { completions, typed: known ? null : typed, mentioned };
