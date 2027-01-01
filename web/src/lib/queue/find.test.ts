@@ -76,6 +76,24 @@ describe("certain no's", () => {
     const changed = { ...plan, jobTypes: [], directions: [{ ...plan.directions[0], terms: ["Java nurse"] }] };
     expect(certainNo(changed, { title: "Java Nursing Intern", company: null })).toBeNull();
   });
+
+  it("keep short skill names apart", () => {
+    const avoiding = (skill: string, title: string) => certainNo({ ...plan, avoidSkills: [skill] }, { title, company: null });
+    for (const title of ["C++ Developer", "C# Developer"]) expect(avoiding("C", title), title).toBeNull();
+    for (const title of ["C Developer", "C/C++ Developer"]) expect(avoiding("C", title), title).toBe("avoided_skill");
+    expect(avoiding("C++", "C++ Developer")).toBe("avoided_skill");
+    expect(avoiding("C#", "C# Developer")).toBe("avoided_skill");
+    expect(avoiding("R", "Réceptionniste")).toBeNull();
+    expect(avoiding("Java", "Java-based Developer")).toBe("avoided_skill");
+  });
+
+  it("find a blocked company by its whole name", () => {
+    const blocking = (name: string, company: string) => certainNo({ ...plan, blockedCompanies: [name] }, { title: "Nurse", company });
+    for (const [name, company] of [["Nestlé", "Nestlé Suisse S.A."], ["Acme", "Acme-Health"], ["Acme", "ACME, Inc."], ["腾讯", "腾讯科技有限公司"]]) {
+      expect(blocking(name, company), company).toBe("blocked_company");
+    }
+    expect(blocking("Caf", "Café Central")).toBeNull();
+  });
 });
 
 describe("LinkedIn", () => {
