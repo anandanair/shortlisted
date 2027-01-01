@@ -40,7 +40,7 @@ An issue has one label of the flow at a time. What Claude may decide alone is in
 From a phone or a computer, in any Claude session on this repo:
 
 - **"Grill me on …"** turns an idea into issues with clear decisions (skill `grill`).
-- **"Catch up"** shows what happened and goes through the open questions one by one (skill `catch-up`).
+- **"Catch up"** shows what happened and goes through everything that waits for you: questions, what is in `next`, other pull requests and issues, and ideas (skill `catch-up`).
 - **An idea in passing:** "note this idea: …" makes an issue labelled `idea`.
 - **"This is wrong: …"** about something in `next` or in the app: the session writes it down and, if it is serious, takes the change out of `next`.
 - **Answering on GitHub** works too: write a comment on the `question` issue. The next run reads it.
