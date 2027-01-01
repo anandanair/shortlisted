@@ -1,4 +1,4 @@
-import { countryNames, currencyOfCountry, find, plain } from "../plan/country-names";
+import { countryNames, currencyOfCountry, find, NO_COUNTRY, plain } from "../plan/country-names";
 
 export interface GeoLocationItem {
   id?: string;
@@ -168,9 +168,14 @@ function containsWholePhrase(text: string, phrase: string): boolean {
   return ` ${text} `.includes(` ${phrase} `);
 }
 
-/** Like `containsWholePhrase`, but "New London" isn't London. */
+/** Leaves out regions: "South America" isn't the United States. */
+function withoutRegions(text: string): string {
+  return NO_COUNTRY.reduce((left, region) => left.replaceAll(` ${region} `, " | "), ` ${text} `).trim();
+}
+
+/** Like `containsWholePhrase`, but "New London" isn't London, and "South America" isn't America. */
 function namesPlace(text: string, phrase: string): boolean {
-  return containsWholePhrase(` ${text} `.replaceAll(` new ${phrase} `, " | "), phrase);
+  return containsWholePhrase(` ${withoutRegions(text)} `.replaceAll(` new ${phrase} `, " | "), phrase);
 }
 
 /** Words for remote work that aren't part of a place's name. "Global" only counts alone: "Bonifacio Global City" is a place. */
@@ -295,10 +300,10 @@ export function resolveGeoLocation(
   //    comma counts, so "Osaka, Japan" stays Osaka instead of becoming all of Japan. The rest can
   //    still rule a match out: "London, Ontario" isn't in the UK.
   //    Worldwide is only for a text that names no place: "Remote, Canada" is Canada.
+  const mainPart = normalizeLocationText(trimmed.split(",")[0]) || normalized;
   if (!hasTrustedExistingGeoId) {
     if (besideRemote !== null) return resolveGeoLocation(besideRemote || WORLDWIDE);
 
-    const mainPart = normalizeLocationText(trimmed.split(",")[0]) || normalized;
     const phraseMatch = PRESET_GEO_LOCATIONS.find(
       (p) =>
         p.name !== WORLDWIDE &&
@@ -322,8 +327,9 @@ export function resolveGeoLocation(
   }
 
   // The same for the Geo ID of any other place in the list, such as the UK's for "London, Ontario"
+  // or the United States' for "South America"
   const presetOfGeoId = PRESET_GEO_LOCATIONS.find((p) => p.geo_id === strGeoId);
-  if (presetOfGeoId && isInAnotherCountry(trimmed, presetOfGeoId)) {
+  if (presetOfGeoId && (withoutRegions(mainPart) !== mainPart || isInAnotherCountry(trimmed, presetOfGeoId))) {
     return { name: trimmed, geoId: "", isPreset: false };
   }
 
@@ -357,8 +363,9 @@ export function placeOptions(locations: GeoLocationItem[], text: string): PlaceO
 
   const namesOf = (l: GeoLocationItem) => [l.name, l.country, ...(l.aliases ?? [])].map(normalizeLocationText);
   const completions = locations.filter((l) => namesOf(l).some((name) => ` ${name}`.includes(` ${query}`)));
+  const mentionable = withoutRegions(normalizeLocationText(whole));
   const mentioned = locations.filter(
-    (l) => !completions.includes(l) && namesOf(l).some((name) => name.length >= 4 && containsWholePhrase(normalizeLocationText(whole), name))
+    (l) => !completions.includes(l) && namesOf(l).some((name) => name.length >= 4 && containsWholePhrase(mentionable, name))
   );
   const known = resolveGeoLocation(typed).isPreset || locations.some((l) => normalizeLocationText(l.name) === query);
   return { completions, typed: known ? null : typed, mentioned };

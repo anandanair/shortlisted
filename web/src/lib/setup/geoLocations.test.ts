@@ -97,6 +97,30 @@ describe("resolveGeoLocation", () => {
     expect(resolveGeoLocation("London, Ontario", "102257491")).toEqual({ name: "London, Ontario", geoId: "", isPreset: false });
   });
 
+  it.each(["South America", "Latin America", "North America", "Central America", "south america", "Latin America and the Caribbean"])(
+    "keeps the region %s as typed",
+    (place) => {
+      const asTyped = { name: place, geoId: "", isPreset: false };
+      expect(resolveGeoLocation(place)).toEqual(asTyped);
+      expect(resolveGeoLocation(place, US)).toEqual(asTyped);
+      expect(resolveGeoLocation(place, SG)).toEqual(asTyped);
+      expect(resolveGeoLocation(place, "91000011")).toEqual({ ...asTyped, geoId: "91000011" });
+      expect(resolveGeoLocation(`Remote, ${place}`)).toEqual(asTyped);
+    }
+  );
+
+  it.each(["America", "United States", "USA", "United States of America", "United States and Latin America", "Remote, America"])(
+    "still turns %s into United States",
+    (place) => {
+      expect(resolveGeoLocation(place)).toEqual({ name: "United States", geoId: US, isPreset: true });
+    }
+  );
+
+  it("keeps how a city is found next to its country or region", () => {
+    expect(resolveGeoLocation("New York, United States")).toEqual({ name: "New York, United States", geoId: "", isPreset: false });
+    expect(resolveGeoLocation("Toronto, North America").name).toBe("Canada");
+  });
+
   it("can tell the countries in the list apart by currency", () => {
     const countries = [...new Set(PRESET_GEO_LOCATIONS.map((p) => p.country))].filter((c) => c !== "Worldwide");
     const currencies = countries.map((c) => currencyOfCountry.get(plain(c)));
@@ -137,6 +161,13 @@ describe("placeOptions", () => {
     expect(options("London, Ontario")).toMatchObject({ completions: [], typed: "London, Ontario" });
     expect(options("London, Canada")).toMatchObject({ completions: [], typed: "London, Canada" });
     expect(options("New London")).toMatchObject({ completions: [], typed: "New London" });
+  });
+
+  it("offers only the typed region, not the United States", () => {
+    for (const place of ["South America", "Latin America", "North America", "Central America"]) {
+      expect(options(place), place).toEqual({ completions: [], typed: place, mentioned: [] });
+    }
+    expect(options("America")).toEqual({ completions: ["United States"], typed: null, mentioned: [] });
   });
 
   it("finds the user's own places", () => {
