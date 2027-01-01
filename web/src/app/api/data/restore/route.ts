@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { LocalDataError, restoreLocalDatabase } from "@/lib/db/local/backup";
 import { checkApiRequest, parseAllowedHosts } from "@/lib/security/request-guard";
 import { appEnv } from "@/lib/env-compat";
@@ -30,6 +31,13 @@ export async function POST(req: NextRequest) {
 
   try {
     await restoreLocalDatabase(req.body);
+    try {
+      // Cached numbers still come from the data before the restore.
+      revalidateTag("dashboard-stats", "default");
+      revalidatePath("/", "layout");
+    } catch {
+      // A reload shows fresh data anyway.
+    }
     const response = NextResponse.json({ ok: true });
     // The backup may hold no approved search plan, so look again on the next page.
     response.cookies.delete(PLAN_COOKIE);
