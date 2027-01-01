@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LocalDataError, restoreLocalDatabase } from "@/lib/db/local/backup";
 import { POST } from "./route";
 
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+  revalidateTag: vi.fn(),
+  unstable_cache: (fn: unknown) => fn,
+}));
 vi.mock("@/lib/demo/guard", () => ({ demoGuard: async () => null }));
 vi.mock("@/lib/db/local/backup", async (original) => ({
   ...(await original<typeof import("@/lib/db/local/backup")>()),
