@@ -13,7 +13,7 @@ idea  →  ready  →  building  →  to-review  →  testing  →  in-next  →
 | `idea` | Not decided. Nobody builds it | Maintainer: grill it, or close it |
 | `ready` | Decided, with a "done when" | Claude |
 | `building` | A run works on it | Claude |
-| `question` | A run needs a decision | Maintainer |
+| `question` | A run needs a decision | Maintainer. An easy one waits only a day |
 | `to-review` | Built, with a draft pull request | Claude: another run reads the code |
 | `testing` | Reviewed | Claude: the tester uses the app |
 | `in-next` | Merged into `next`. Goes out with the next release | Maintainer: releases |
@@ -42,7 +42,7 @@ From a phone or a computer, in any Claude session on this repo:
 - **"Grill me on …"** turns an idea into issues with clear decisions (skill `grill`).
 - **"Catch up"** shows what happened and goes through everything that waits for you: questions, what is in `next`, other pull requests and issues, and ideas (skill `catch-up`).
 - **An idea in passing:** "note this idea: …" makes an issue labelled `idea`.
-- **"This is wrong: …"** about something in `next` or in the app: the session writes it down and, if it is serious, takes the change out of `next`.
+- **"This is wrong: …"** about something in `next` or in the app: the session writes it down and, if it is serious, takes the change out of `next`. A clear bug is built without asking you anything more.
 - **Answering on GitHub** works too: write a comment on the `question` issue. The next run reads it.
 
 **To release:**
@@ -87,7 +87,7 @@ Then stop, and change nothing. After 3 hours the run was cut off: go on with tha
 
 1. **A cut-off issue** (see above).
 2. **`next` needs care** (see "Looking after `next`").
-3. **An answered question:** a `question` issue with a newer comment by the maintainer. Go on with it.
+3. **An answered question:** a `question` issue with a newer comment by the maintainer. Go on with it. Or one that has waited its day (see "Questions" below).
 4. **A review:** the oldest `to-review` issue. See "Review".
 5. **An issue that came back:** `ready`, with an open pull request or with work already in `next`. The limit below doesn't count for it.
 6. **A `ready` issue:** `urgent` first, then the oldest. Leave out issues that say "Depends on #n" until that one is closed or `in-next`. When 5 issues without the label `bug` are in `to-review`, `testing` or `in-next`, take only issues labelled `bug`.
@@ -111,6 +111,15 @@ Then stop, and change nothing. After 3 hours the run was cut off: go on with tha
 **Not enough room to finish?** Push what is there, comment "Claude:" with what is left, and keep `building`. A later run goes on.
 
 **A decision that isn't Claude's?** Push, set the label to `question`, and comment: the question in one or two plain sentences, the options with what each means, and a suggestion. One comment per question. Then end; the next run takes another issue.
+
+### Questions
+
+Each question comment ends with one of these lines:
+
+- "This one waits for you."
+- "Easy to undo: without an answer in a day, I'll take the suggestion." Only as [`AGENTS.md`](../AGENTS.md), section 6, allows.
+
+A question with the second line and no comment by the maintainer 24 hours later is taken by the builder: comment "Claude: no answer in a day, going with …", add it to the issue's Decisions, and go on. List it under "Choices I made" in the pull request.
 
 ### Review
 
@@ -137,7 +146,7 @@ The tester uses the app and reports. It changes no code, so what the reviewer re
 
 **It doesn't:** comment each problem with the steps, what happened and what should have happened. Set the label back to `ready`. When it comes back, test only what failed and what the fix touches.
 
-- A bug that is also in `next` without this change isn't this issue's fault: make an issue labelled `idea` for it, and go on.
+- A bug that is also in `next` without this change isn't this issue's fault: make an issue for it, and go on. Label it `bug` and `ready` if it is clear ([`AGENTS.md`](../AGENTS.md), section 6), with the steps, what should happen and a "done when". Otherwise `idea`.
 - Sent back twice already? Set `question` and tell the maintainer what keeps going wrong.
 - Not sure whether something is a mistake or meant that way? Put it on the maintainer's list. Don't send it back for taste.
 - Never say something works without having done it.
@@ -172,7 +181,7 @@ A builder's job, when one of these is true:
 One pull request from `next` into `main`, titled "chore: release what is in next", open whenever `next` has changes that `main` doesn't. Whoever merges into `next` updates its text, and opens it if it isn't there:
 
 - the next version: `feat` raises the middle number, `fix` the last, `!` the first
-- per change: the issue, one line on what it does, what the tester tried, what is left to try, choices to look at
+- per change: the issue, one line on what it does, what the tester tried, what is left to try, choices to look at, including questions a run answered itself
 - "Closes #n" for every issue in it
 - the release notes: `npx tsx web/scripts/release-notes.ts next` on `next`
 - which commit of `next` the tester checked last, and the result
@@ -189,5 +198,5 @@ One area per night, for example the job queue, tailoring, the fact check, backup
 
 - Fix at most 2 bugs, each with a test that fails before the fix and passes after. Each gets an issue labelled `bug` and its own pull request into `next`, and goes to `to-review`.
 - Add tests for risky code that has none, in one pull request with its own issue labelled `bug`.
-- Everything else worth doing becomes an issue labelled `idea`. Look for an existing one first. At most 5 a night.
+- Other clear bugs become issues labelled `bug` and `ready`. Everything else worth doing becomes an issue labelled `idea`. Look for an existing one first. At most 5 of these issues a night.
 - End with a comment in the log: date, area, what was found. "Nothing found" is a good result.

@@ -30,7 +30,7 @@ Leave out what is fine and needs nothing.
 Take the issues labelled `question`, the ones that hold up the most work first. For each:
 
 1. Read the issue and the code behind it, so you can explain it without jargon.
-2. Ask one question with the options and your suggestion. Use the question tool if there is one. Say first which feature it is about.
+2. Ask one question with the options and your suggestion. Use the question tool if there is one. Say first which feature it is about, and whether a run will take the suggestion if they don't answer.
 3. Write the answer into the issue, starting with "Claude: answered by the maintainer:". Add it to the issue's Decisions too.
 4. Set the label back to `ready`. They decided it here, so this is allowed.
 
