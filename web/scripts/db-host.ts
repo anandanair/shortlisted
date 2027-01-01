@@ -26,6 +26,7 @@ import {
   bootstrapLocalDatabase,
   pruneChangeLog,
   vacuumHotTables,
+  type BootstrapResult,
 } from "../src/lib/db/local/bootstrap";
 import { acquireLock, HeldLock } from "../src/lib/db/local/hostLock";
 import {
@@ -37,6 +38,7 @@ import {
   getPgliteStampPath,
   HostInfo,
 } from "../src/lib/db/local/paths";
+import { prepareBackup, swapInBackup } from "../src/lib/db/local/restore";
 import { compareVersions, PGLITE_VERSION } from "../src/lib/db/local/version";
 import { getFullInitSql } from "../src/lib/setup/schema";
 import { getLocalAppVersion } from "../src/lib/system/releases";
@@ -125,7 +127,14 @@ async function openDatabase(dbDir: string): Promise<PGlite> {
   fs.mkdirSync(dbDir, { recursive: true });
   checkPgliteStamp(dbDir);
   const instance = await PGlite.create(dbDir);
-  const result = await bootstrapLocalDatabase(instance, getFullInitSql());
+  let result: BootstrapResult;
+  try {
+    result = await bootstrapLocalDatabase(instance, getFullInitSql());
+  } catch (err) {
+    // An open database would keep its folder locked (Windows) when a restore puts the old one back.
+    await instance.close().catch(() => {});
+    throw err;
+  }
   if (result.created) log("Created a new database.");
   if (result.appliedMigrations.length) log(`Applied ${result.appliedMigrations.join(", ")}`);
   writeFileAtomic(getPgliteStampPath(), PGLITE_VERSION);
@@ -191,27 +200,20 @@ async function exportDatabase(): Promise<Buffer> {
 }
 
 /**
- * Replaces the database with a backup. The backup is opened and checked in a separate
- * folder first; the current data is kept as db.before-restore until the next restore.
+ * Replaces the database with a backup. The backup is opened, checked and brought to the current
+ * schema in a separate folder first; the current data is kept as db.before-restore until the
+ * next restore, and put back if the swap fails.
  */
 async function restoreDatabase(tarball: Buffer): Promise<void> {
   await exclusive(async () => {
     const root = getLocalDbRoot();
     const dbDir = getLocalDbDir();
     const stagingDir = path.join(root, "db-restore-staging");
-    fs.rmSync(stagingDir, { recursive: true, force: true });
-
-    try {
-      const staged = await PGlite.create(stagingDir, { loadDataDir: new Blob([new Uint8Array(tarball)]) });
-      try {
-        await staged.query("SELECT count(*) FROM public.schema_migrations");
-      } finally {
-        await staged.close();
-      }
-    } catch (err) {
-      fs.rmSync(stagingDir, { recursive: true, force: true });
-      throw new Error(`That file is not a Shortlisted backup (${(err as Error).message}).`);
-    }
+    await prepareBackup(stagingDir, {
+      load: () => PGlite.create(stagingDir, { loadDataDir: new Blob([new Uint8Array(tarball)]) }),
+      check: (staged) => staged.query("SELECT count(*) FROM public.schema_migrations"),
+      upgrade: (staged) => bootstrapLocalDatabase(staged, getFullInitSql()),
+    });
 
     const port = socketServer ? socketPort(socketServer) : 0;
     await socketServer?.stop();
@@ -220,12 +222,8 @@ async function restoreDatabase(tarball: Buffer): Promise<void> {
     db = null;
 
     const keep = path.join(getLocalDbBackupsDir(), "db.before-restore");
-    fs.mkdirSync(getLocalDbBackupsDir(), { recursive: true });
-    fs.rmSync(keep, { recursive: true, force: true });
-    fs.renameSync(dbDir, keep);
-    fs.renameSync(stagingDir, dbDir);
-
-    db = await openDatabase(dbDir);
+    const swapped = await swapInBackup({ dbDir, stagingDir, keepDir: keep }, () => openDatabase(dbDir));
+    db = swapped.db;
     try {
       socketServer = await startSocketServer(db, port);
     } catch {
@@ -235,6 +233,7 @@ async function restoreDatabase(tarball: Buffer): Promise<void> {
       info.pgPort = socketPort(socketServer);
       writeHostInfo();
     }
+    if (swapped.error) throw swapped.error;
     log(`Restored a backup; previous data kept at ${keep}.`);
   });
 }
