@@ -51,12 +51,16 @@ export function JobSiteHost() {
     report();
     const observer = new ResizeObserver(report);
     observer.observe(slot);
-    // The pages behind have shortcuts of their own on the window, such as Escape.
-    const keepKeys = (event: KeyboardEvent) => event.stopPropagation();
-    dialog.addEventListener("keydown", keepKeys);
+    // The pages behind have shortcuts of their own on the window. Escape is stopped here too:
+    // pressed a few times, Chromium closes a dialog even when its cancel event is refused.
+    const keepKeys = (event: KeyboardEvent) => {
+      event.stopPropagation();
+      if (event.key === "Escape") event.preventDefault();
+    };
+    window.addEventListener("keydown", keepKeys, true);
     return () => {
       observer.disconnect();
-      dialog.removeEventListener("keydown", keepKeys);
+      window.removeEventListener("keydown", keepKeys, true);
       dialog.close();
     };
   }, [open]);

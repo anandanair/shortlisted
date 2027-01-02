@@ -4,7 +4,7 @@
  * contacted: every name leads to the pages below. Uses a temporary data folder and demo data.
  *
  *   npm --prefix desktop ci
- *   npm --prefix web run build:standalone && node scripts/build-workers.mjs
+ *   SHORTLISTED_BUILD_TARGET=standalone npm --prefix web run build:standalone && node scripts/build-workers.mjs
  *   npm --prefix desktop run test:job-sites        (Linux without a screen: put xvfb-run -a first)
  */
 import assert from "node:assert/strict";
@@ -197,6 +197,10 @@ async function step(name, run) {
 const ACME = "https://careers.acme.test/form";
 
 async function main() {
+  // The standalone build leaves these out; without them no page of the app would work.
+  const built = path.join(webDir, ".next");
+  fs.cpSync(path.join(built, "static"), path.join(built, "standalone", "web", ".next", "static"), { recursive: true });
+
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test", "-keyout", path.join(tmp, "key"), "-out", path.join(tmp, "cert")], { stdio: "ignore" });
   const secure = https.createServer({ key: fs.readFileSync(path.join(tmp, "key")), cert: fs.readFileSync(path.join(tmp, "cert")) }, site);
   const plain = http.createServer(site);
@@ -253,8 +257,10 @@ async function main() {
   await step("keys on the bar don't reach the page behind", async () => {
     await win.evaluate(() => addEventListener("keydown", () => (window.leaked = true)));
     await bar().getByRole("button", { name: "Close" }).focus();
-    await win.keyboard.press("Escape");
+    // Chromium closes a dialog at the third Escape, even one that refuses to be cancelled.
+    for (let i = 0; i < 4; i++) await win.keyboard.press("Escape");
     await sleep(300);
+    assert.equal(await bar().count(), 1, "the bar stays");
     assert.equal(await win.evaluate(() => window.leaked), undefined);
     assert.equal((await sites()).length, 1);
   });
