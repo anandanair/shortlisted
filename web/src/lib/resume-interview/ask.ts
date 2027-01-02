@@ -107,7 +107,6 @@ const section = (title: string, text: string) => (text ? `\n--- ${title} ---\n${
 export function buildPrompt(input: InterviewRequest, wanted: Wanted): string {
   const { entry, goal, material, turns, style, previous, corrections } = input;
   const thing = entry.kind === "experience" ? "job" : "project";
-  const lastHadNoOptions = turns.at(-1)?.question?.options.length === 0;
   const now =
     corrections.length > 0
       ? `They read your draft and want it different: "${corrections.at(-1)}". Write a new draft ("type": "draft") that does what they ask. Keep what they didn't complain about, with their own edits, and leave out the lines they don't want.`
@@ -117,7 +116,12 @@ export function buildPrompt(input: InterviewRequest, wanted: Wanted): string {
           ? `Ask the next question ("type": "question"). Don't write a draft yet: they haven't told you anything to write it from.`
           : `Decide: ask the next question ("type": "question"), or write the draft ("type": "draft") when another answer would hardly make it better. ${turns.length} of at most ${MAX_QUESTIONS} questions were asked. Most entries need ${entry.isNew ? "4 to 8" : "3 to 7"}. Stop earlier when things are clear.`;
 
-  const offerOptions = lastHadNoOptions ? " Your last question had no options, so ask something you can offer options for, unless there is nothing like that left to ask." : "";
+  // Worded so that it doesn't push for another question when a draft is due.
+  const mayAsk = wanted === "ask" && corrections.length === 0;
+  const offerOptions =
+    mayAsk && turns.at(-1)?.question?.options.length === 0
+      ? " Your last question had no options. If you ask another one, make it something you can offer options for, unless nothing like that is left to ask."
+      : "";
 
   const weakSpots = entry.isNew
     ? "Nothing is written down yet. Find out what the work was, what their own part was, how they did it and what came of it. Ask about the one that matters most first."
@@ -164,7 +168,7 @@ THE DRAFT
 - "notes": useful facts that don't fit a bullet and aren't in the private notes yet, such as background, choices made, problems, or numbers behind a claim. One fact per line. They are never shown on the resume, but help to tailor it later.
 
 NOW
-${now}${corrections.length === 0 && wanted === "ask" ? offerOptions : ""}
+${now}${offerOptions}
 Fill the part you don't use with empty values. Return only JSON.`;
 }
 
