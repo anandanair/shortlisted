@@ -8,7 +8,9 @@ import { notToday, type JobSource } from "./source";
 
 interface FeedList {
   list: ListDefinition;
+  /** The plan's tag, and the site's word for it. */
   tag?: string;
+  siteTag?: string;
   /** The kind of work a tag belongs to. */
   direction: string | null;
 }
@@ -21,12 +23,16 @@ function listsFor(definition: SiteDefinition, plan: SearchPlan): Map<string, Fee
   const longest = Math.max(0, ...directions.map((d) => d.remoteTags.length));
   for (const list of definition.lists) {
     let left = list.maxTags ?? 0;
+    const asked = new Set<string>();
     // Turns between kinds of work, so the limit doesn't leave the last ones out.
     for (let i = 0; i < longest; i++) {
       for (const d of directions) {
         const tag = d.remoteTags[i];
         if (!tag || lists.has(tag) || left <= 0) continue;
-        lists.set(tag, { list, tag, direction: d.id });
+        const siteTag = list.tags ? (Object.hasOwn(list.tags, tag) ? list.tags[tag] : null) : tag;
+        if (!siteTag || asked.has(siteTag)) continue;
+        asked.add(siteTag);
+        lists.set(tag, { list, tag, siteTag, direction: d.id });
         left--;
       }
     }
@@ -37,11 +43,11 @@ function listsFor(definition: SiteDefinition, plan: SearchPlan): Map<string, Fee
 /** Reads a list, and counts what it gave. */
 async function checkedList(
   definition: SiteDefinition,
-  feed: Pick<FeedList, "list" | "tag">,
+  feed: Pick<FeedList, "list" | "siteTag">,
   onPage: (page: ListPage) => Promise<boolean>
 ): Promise<{ ok: boolean; check: ListCheck }> {
   const check: ListCheck = { failure: null, items: 0, jobs: 0, bad: 0 };
-  const read = await readList(definition, feed, (page) => {
+  const read = await readList(definition, { list: feed.list, tag: feed.siteTag }, (page) => {
     check.items += page.items;
     check.jobs += page.jobs.length;
     check.bad += page.bad;

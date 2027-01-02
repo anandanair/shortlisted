@@ -58,7 +58,7 @@ Experience an advanced career journey with us! 🚀
 
 ## ✨ Why Shortlisted?
 
-- **It does the searching for you.** Shortlisted checks LinkedIn, company career pages (Greenhouse, Lever, Ashby), RemoteOK and Singapore's CareersFuture every hour, for any job title and any country.
+- **It does the searching for you.** Shortlisted checks LinkedIn, company career pages (Greenhouse, Lever, Ashby), RemoteOK, FreshRemoteRoles and Singapore's CareersFuture every hour, for any job title and any country.
 - **It tells you what's worth your time.** Every job gets a match score against your resume, with the skills you have, the ones you're missing and anything to watch out for.
 - **Every application gets its own resume.** For the jobs you like it writes a tailored resume that keeps your real history, plus a cover letter, screening answers and interview prep.
 - **One calm daily routine.** Pick today's jobs, apply step by step with everything ready to copy, and build a streak.
@@ -204,7 +204,7 @@ Your streak, weekly goal, a year of activity and how your applications are going
 ## 🌟 Features
 
 ### Finding jobs
-- **Sources:** LinkedIn, company career pages on **Greenhouse**, **Lever** and **Ashby**, **RemoteOK**, **Arbeitnow** (Germany and nearby countries), and Singapore's **CareersFuture** (used only when you target Singapore).
+- **Sources:** LinkedIn, company career pages on **Greenhouse**, **Lever** and **Ashby**, **RemoteOK**, **Arbeitnow** (Germany and nearby countries), **FreshRemoteRoles** (fully remote jobs), and Singapore's **CareersFuture** (used only when you target Singapore).
 - **Any job, any country:** search for any job title in the places you choose, including remote.
 - **Add any job by link:** paste a job URL and Shortlisted reads the posting for you.
 - **Your own search plan:** the AI asks what you want next and makes one plan that every search and score follows.

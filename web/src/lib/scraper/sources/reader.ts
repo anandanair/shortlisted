@@ -159,7 +159,10 @@ function toJob(item: Item, definition: SiteDefinition): ScrapedJob | null {
   };
   const url = filled("url");
   const [salaryMin, salaryMax] = [number("salaryMin"), number("salaryMax")];
-  const paid = Boolean(salaryMin || salaryMax);
+  const period = text("salaryPeriod");
+  // An amount without a period counts as a month's pay elsewhere, which would be wrong for an hour's.
+  const unclear = rules.salaryPeriod !== undefined && !period;
+  const paid = !unclear && Boolean(salaryMin || salaryMax);
   return {
     job_id: `${definition.idPrefix}${id}`,
     company,
@@ -169,10 +172,10 @@ function toJob(item: Item, definition: SiteDefinition): ScrapedJob | null {
     provider: definition.id,
     description: filled("description"),
     posted_at: text("postedAt"),
-    salary_min: salaryMin,
-    salary_max: salaryMax,
+    salary_min: unclear ? null : salaryMin,
+    salary_max: unclear ? null : salaryMax,
     salary_currency: paid ? text("salaryCurrency") : null,
-    salary_period: paid ? text("salaryPeriod") : null,
+    salary_period: paid ? period : null,
     workplace_type: text("workplace") as ScrapedJob["workplace_type"],
     application_url: url && isLink(url) ? url : null,
   };

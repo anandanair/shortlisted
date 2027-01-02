@@ -37,6 +37,7 @@ const AGGREGATOR_HOSTS = new Set([
   "jobstreet.com",
   "jobstreet.com.sg",
   "remoteok.com",
+  "freshremoteroles.com",
   "wellfound.com",
   "angel.co",
   "ziprecruiter.com",

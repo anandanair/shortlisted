@@ -43,7 +43,7 @@ it("covers only the site's own countries", () => {
   expect(coversPlace("arbeitnow", "Berlin")).toBe(true);
   expect(coversPlace("arbeitnow", "Singapore")).toBe(false);
   expect(coversPlace("arbeitnow", "Springfield")).toBe(false);
-  for (const id of ["linkedin", "remote_ok", "ats"] as const) expect(coversPlace(id, undefined)).toBe(true);
+  for (const id of ["linkedin", "remote_ok", "fresh_remote_roles", "ats"] as const) expect(coversPlace(id, undefined)).toBe(true);
 });
 
 it("tells a Singapore plan", () => {

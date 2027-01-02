@@ -40,6 +40,8 @@ describe("refuses, and says what is wrong", () => {
     ["a placeholder in the host", list({ url: "https://{tag}.arbeitnow.com/{page}" }), "lists[0].url:"],
     ["too many pages", list({ maxPages: 500 }), "lists[0].maxPages: must be a whole number from 1 to 10"],
     ["pages without {page}", list({ url: "https://www.arbeitnow.com/api" }), "lists[0].url: needs {page}"],
+    ["site words without {tag}", list({ tags: { dev: "engineering" } }), "lists[0].url: needs {tag}"],
+    ["site words that aren't texts", list({ url: "https://www.arbeitnow.com/{page}?t={tag}", maxTags: 2, tags: { dev: 1 } }), "lists[0].tags: must be pairs of texts"],
     ["tags without a limit", list({ url: "https://www.arbeitnow.com/{page}?t={tag}" }), "lists[0].maxTags: must be a whole number from 1 to 20"],
     ["a limit without tags", list({ maxTags: 3 }), "lists[0].url: needs {tag}"],
     ["no title", job({ title: undefined }), "job.title: is missing"],

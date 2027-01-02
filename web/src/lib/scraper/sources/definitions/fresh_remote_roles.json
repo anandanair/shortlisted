@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "fresh_remote_roles",
+  "name": "FreshRemoteRoles",
+  "homepage": "https://freshremoteroles.com",
+  "terms": { "url": "https://freshremoteroles.com/terms", "checkedOn": "2027-01-01" },
+  "covers": { "countries": [], "remoteOnly": true, "languages": ["en"], "fields": [] },
+  "reason": "Fully remote jobs from company career pages",
+  "offReason": "Only has fully remote jobs",
+  "format": "json",
+  "lists": [
+    { "name": "newest", "url": "https://freshremoteroles.com/api/v1/jobs?include=description" },
+    {
+      "name": "fields",
+      "url": "https://freshremoteroles.com/api/v1/jobs?include=description&direction={tag}",
+      "maxTags": 3,
+      "tags": {
+        "engineering": "engineering", "engineer": "engineering", "software": "engineering", "developer": "engineering", "dev": "engineering",
+        "programming": "engineering", "frontend": "engineering", "backend": "engineering", "fullstack": "engineering", "full-stack": "engineering",
+        "devops": "engineering", "mobile": "engineering", "ios": "engineering", "android": "engineering", "react": "engineering",
+        "javascript": "engineering", "typescript": "engineering", "python": "engineering", "java": "engineering", "golang": "engineering",
+        "ruby": "engineering", "php": "engineering",
+        "design": "design", "designer": "design", "ui": "design", "ux": "design",
+        "marketing": "marketing", "marketer": "marketing", "seo": "marketing"
+      }
+    }
+  ],
+  "items": "jobs",
+  "idPrefix": "freshremoteroles_",
+  "maxAgeDays": 30,
+  "job": {
+    "id": { "from": "id" },
+    "title": { "from": "title" },
+    "company": { "from": "company" },
+    "location": { "from": "location" },
+    "url": { "from": "url" },
+    "postedAt": { "from": "published_at" },
+    "description": { "from": "description" },
+    "workplace": { "default": "remote" },
+    "salaryMin": { "from": "salary.ranges.0.min" },
+    "salaryMax": { "from": "salary.ranges.0.max" },
+    "salaryCurrency": { "from": "salary.ranges.0.currency" },
+    "salaryPeriod": {
+      "from": "salary.ranges.0.interval",
+      "map": { "year": "year", "yearly": "year", "annual": "year", "YEAR": "year", "month": "month", "monthly": "month", "MONTH": "month" }
+    }
+  }
+}
