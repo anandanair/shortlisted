@@ -28,6 +28,20 @@ it("still ends a word at a hyphen, a single plus and other signs", () => {
   expect(hasWordBoundaryMatch("Developer (Java)", "Java")).toBe(true);
 });
 
+it("keeps R&D together as one word, and no other use of &", () => {
+  for (const title of ["R&D Manager", "Head of R & D", "r&d engineer", "Manager (R&D)"]) {
+    expect(hasWordBoundaryMatch(title, "R"), title).toBe(false);
+    expect(hasWordBoundaryMatch(title, "D"), title).toBe(false);
+  }
+  expect(hasWordBoundaryMatch("R&D Manager", "R&D")).toBe(true);
+  for (const title of ["R Developer", "R&D Engineer (R, Python)", "R&Python Developer", "R & Data Engineer", "Python&R Developer"]) {
+    expect(hasWordBoundaryMatch(title, "R"), title).toBe(true);
+  }
+  expect(hasWordBoundaryMatch("C&C++ Developer", "C")).toBe(true);
+  expect(hasWordBoundaryMatch("Docker & D Developer", "Docker")).toBe(true);
+  expect(hasWordBoundaryMatch("Docker & D Developer", "D")).toBe(true);
+});
+
 it("counts letters of every alphabet as part of a word", () => {
   expect(hasWordBoundaryMatch("Réceptionniste", "R")).toBe(false);
   expect(hasWordBoundaryMatch("Réceptionniste".normalize("NFD"), "R")).toBe(false);
