@@ -25,6 +25,30 @@ contextBridge.exposeInMainWorld("shortlistedDesktop", {
     muted: string;
     primary: string;
   }) => ipcRenderer.send("shortlisted:report-theme", theme),
+  /** Job sites shown inside the window (jobSites.ts). */
+  jobSites: {
+    /** False when the address can't be shown by the app or opened in the browser. */
+    open: (url: string) => ipcRenderer.invoke("shortlisted:job-site-open", url),
+    getState: () => ipcRenderer.invoke("shortlisted:job-site-state"),
+    onState: (cb: (state: unknown) => void) => {
+      const listener = (_event: unknown, state: unknown) => cb(state);
+      ipcRenderer.on("shortlisted:job-site-state", listener);
+      return () => {
+        ipcRenderer.removeListener("shortlisted:job-site-state", listener);
+      };
+    },
+    /** Where the site goes in the window, in CSS pixels. */
+    setBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
+      ipcRenderer.send("shortlisted:job-site-bounds", bounds),
+    back: () => ipcRenderer.send("shortlisted:job-site-back"),
+    reload: () => ipcRenderer.send("shortlisted:job-site-reload"),
+    close: () => ipcRenderer.send("shortlisted:job-site-close"),
+    /** Goes on in the browser, and remembers that for the site. */
+    openInBrowser: () => ipcRenderer.send("shortlisted:job-site-browser"),
+    getSitesInBrowser: () => ipcRenderer.invoke("shortlisted:job-sites-in-browser"),
+    resetSitesInBrowser: () => ipcRenderer.invoke("shortlisted:job-sites-reset"),
+    signOut: () => ipcRenderer.invoke("shortlisted:job-sites-sign-out"),
+  },
   /** Used only by the startup loading screen (loading/loading.html); main ignores other pages. */
   startup: {
     getState: () => ipcRenderer.invoke("shortlisted:startup-state"),

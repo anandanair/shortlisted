@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { JobSitesBridge } from "@/lib/desktop/job-sites";
 
 declare global {
   interface Window {
@@ -19,6 +20,8 @@ declare global {
       setLaunchAtLogin?: (enabled: boolean) => Promise<boolean>;
       runPipelineNow?: () => Promise<{ started: boolean }>;
       showWindow?: () => Promise<void>;
+      /** Job sites shown inside the window. */
+      jobSites?: JobSitesBridge;
       /** Saves the app's resolved colors for the desktop startup loading screen. */
       reportTheme?: (theme: {
         dark: boolean;
