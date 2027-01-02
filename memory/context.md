@@ -341,7 +341,7 @@ graph TD
   - Pure text layer readable by automated applicant tracking parsers.
   - Standard system fonts: `Helvetica`, `Times-Roman`, `Courier`.
   - Characters the chosen font lacks (`web/src/lib/pdf-text.ts`): each text is printed in a bundled font that has them (Cyrillic, Greek, Polish, Vietnamese …). What no font has (Chinese, Arabic …) prints as `?`, emoji are left out, and `X-Unprintable` on `/api/generate-resume` lets the preview name them.
-  - Widow and orphan prevention: Heading kept with at least the first block of content across page boundaries.
+  - Widow and orphan prevention: Heading kept with at least the first block of content across page boundaries. An entry's title, link and technologies stay with its first bullet (`entryStartHeight` measures them; keep `entryHeaderHeight` in step with `drawEntryHeader`).
   - Abbreviation preservation: Prevents incorrect sentence splitting for `e.g.`, `i.e.`, `Ph.D.`, `U.S.`.
   - Dynamic page budgeting: Configurable typography scales (`compact`, `normal`, `spacious`) and margins to fit 1-page or 2-page targets.
 
