@@ -192,6 +192,7 @@ export default function PlanScreen({ initialView, searchOptions, onSearchOptions
       <PlanInterview
         initial={openInterview}
         initialBasics={basicsFromPlan(plan, view.resumeLanguages)}
+        resumeLocation={view.resumeLocation}
         onFinished={async () => {
           await reload();
           setInterviewing(false);
@@ -317,7 +318,7 @@ export default function PlanScreen({ initialView, searchOptions, onSearchOptions
       {!changing && (
         <>
           <div inert={busy === "save"}>
-            <PlanEditor key={revision} plan={plan} onChange={setPlan} />
+            <PlanEditor key={revision} plan={plan} resumeLocation={view.resumeLocation} onChange={setPlan} />
           </div>
           <SearchOptions initial={searchOptions} onSaved={onSearchOptionsSaved} />
           <PlanHistory history={view.history} hasUnsavedEdits={isDirty} onChanged={async () => void (await reload())} />

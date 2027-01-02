@@ -89,6 +89,7 @@ export function Step4LookFor({
   const [version, setVersion] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
   const [resumeLanguages, setResumeLanguages] = useState<string[]>([]);
+  const [resumeLocation, setResumeLocation] = useState("");
   const [interview, setInterview] = useState<Interview | null>(null);
   /** Answering the questions, or looking at the plan. */
   const [interviewing, setInterviewing] = useState(false);
@@ -105,6 +106,7 @@ export function Step4LookFor({
     setHasProposal(view.proposal !== null);
     setVersion(view.version);
     setResumeLanguages(view.resumeLanguages);
+    setResumeLocation(view.resumeLocation);
     setInterview(view.interview?.kind === "full" ? view.interview : null);
     setRevision((n) => n + 1);
   }, []);
@@ -212,6 +214,7 @@ export function Step4LookFor({
       <PlanInterview
         initial={interview}
         initialBasics={basicsFromPlan(plan, resumeLanguages)}
+        resumeLocation={resumeLocation}
         setup
         onFinished={async () => {
           showPlan(await loadPlanView());
@@ -292,7 +295,7 @@ export function Step4LookFor({
           <div className="h-48 animate-pulse rounded-2xl bg-muted" role="status" aria-label="Loading" />
         ) : (
           <div inert={isSaving}>
-            <PlanEditor key={revision} plan={plan} onChange={setPlan} />
+            <PlanEditor key={revision} plan={plan} resumeLocation={resumeLocation} onChange={setPlan} />
           </div>
         )}
 

@@ -1,7 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { AppSelect } from "@/components/ui/app-select";
+import { payCurrency } from "@/lib/plan/currency";
+import { cleanPayText, parsePayAmount, payInputText } from "@/lib/plan/pay-amount";
 import type { PlanSalaryFloor } from "@/lib/plan/types";
 import { FieldLabel, planInput } from "./fields";
 
@@ -12,16 +14,29 @@ function currencyOptions(current: string) {
   return [...new Set([current, ...codes])].map((code) => ({ value: code, label: code, description: names.of(code) }));
 }
 
-export function SalaryField({ value, fallbackCurrency, onChange }: { value: PlanSalaryFloor | null; fallbackCurrency: string; onChange: (value: PlanSalaryFloor | null) => void }) {
+export function SalaryField({
+  value,
+  place,
+  resumeLocation,
+  onChange,
+}: {
+  value: PlanSalaryFloor | null;
+  /** Where they want to work. Its currency is used until there is an amount. */
+  place: string | undefined;
+  /** Used when the place has no currency, such as "Remote". */
+  resumeLocation: string;
+  onChange: (value: PlanSalaryFloor | null) => void;
+}) {
   const id = useId();
-  // Kept here too, so the currency stays chosen while the amount is empty.
-  const [amount, setAmount] = useState(value ? String(value.amount) : "");
-  const [currency, setCurrency] = useState(value?.currency ?? fallbackCurrency);
+  const [amount, setAmount] = useState(payInputText(value?.amount));
+  /** Chosen by hand, so it stays while the amount is empty and when the place changes. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const { currency, offer } = payCurrency({ saved: value?.currency ?? null, picked, place, resumeLocation });
   const [period, setPeriod] = useState<PlanSalaryFloor["period"]>(value?.period ?? "month");
-  const [options] = useState(() => currencyOptions(currency));
+  const options = useMemo(() => currencyOptions(currency), [currency]);
 
   const save = (next: { amount?: string; currency?: string; period?: PlanSalaryFloor["period"] }) => {
-    const n = Number(next.amount ?? amount);
+    const n = parsePayAmount(next.amount ?? amount);
     onChange(n > 0 ? { amount: n, currency: next.currency ?? currency, period: next.period ?? period } : null);
   };
 
@@ -34,7 +49,7 @@ export function SalaryField({ value, fallbackCurrency, onChange }: { value: Plan
         <AppSelect
           value={currency}
           onValueChange={(v) => {
-            setCurrency(v);
+            setPicked(v);
             save({ currency: v });
           }}
           options={options}
@@ -44,14 +59,16 @@ export function SalaryField({ value, fallbackCurrency, onChange }: { value: Plan
         <input
           id={id}
           type="text"
-          inputMode="numeric"
+          inputMode="decimal"
           autoComplete="off"
           value={amount}
           onChange={(e) => {
-            const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
-            setAmount(digits);
-            save({ amount: digits });
+            const text = cleanPayText(e.target.value);
+            setAmount(text);
+            save({ amount: text });
           }}
+          // Shows the amount as it was understood: "1.250,5" becomes "1250.50".
+          onBlur={() => setAmount(payInputText(parsePayAmount(amount)))}
           placeholder="No limit"
           className={`${planInput} h-10 w-36`}
         />
@@ -70,6 +87,21 @@ export function SalaryField({ value, fallbackCurrency, onChange }: { value: Plan
           className="w-28"
         />
       </div>
+      {offer && (
+        <p className="text-xs text-muted-foreground">
+          Jobs that pay in another currency aren&apos;t checked.{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setPicked(null);
+              save({ currency: offer });
+            }}
+            className="-my-2 inline-flex py-2 font-semibold text-primary hover:underline cursor-pointer"
+          >
+            Use {offer}
+          </button>
+        </p>
+      )}
     </div>
   );
 }

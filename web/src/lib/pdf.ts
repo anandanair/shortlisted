@@ -2,6 +2,7 @@ import PDFDocument from "pdfkit";
 import { CustomSection, Links, Resume, ResumeThemeConfig } from "@/types";
 import { DEFAULT_THEME_CONFIG } from "@/lib/resume-presets";
 import { registerPdfFontFamily, type PdfFontSet } from "@/lib/pdf-fonts";
+import { installPdfTextFallback } from "@/lib/pdf-text";
 import {
   applyHeadingCase,
   applyNameCase,
@@ -163,18 +164,41 @@ function drawHorizontalRule(
   doc.restore();
 }
 
-// --- Section heading supporting 7 ATS-safe styles & headingCase ---
-function drawSectionHeading(
-  ctx: PdfRenderCtx,
-  rawTitle: string,
-  lookaheadHeight: number = 70
-) {
+/** How far drawSectionHeading moves down the page, without the gap above the heading. */
+function sectionHeadingHeight(ctx: PdfRenderCtx, title: string, characterSpacing: number): number {
+  const { doc, theme, headingFonts, contentWidth } = ctx;
+  const { sizes, headingStyle, showDividers } = theme;
+
+  doc.font(headingFonts.bold).fontSize(sizes.heading);
+  const width = headingStyle === "left_bar" ? contentWidth - 9 : contentWidth;
+  const textH = doc.heightOfString(title, { width, characterSpacing });
+
+  if (headingStyle === "left_bar") return Math.max(sizes.heading + 2, textH + 1) + 5;
+  if (headingStyle === "shaded_pill") return sizes.heading + 6 + 5;
+  if (headingStyle === "borderless") return textH + 5;
+  if (headingStyle === "top_bottom_rule") return textH + (showDividers ? 3.5 + 2 + 6 : 5);
+  if (headingStyle === "short_accent_rule") return textH + (showDividers ? 2.5 + 6 : 5);
+  if (headingStyle === "double_rule") return textH + (showDividers ? 1.5 + 7.5 : 5);
+  return textH + (showDividers ? 2 + 6 : 4); // "underline"
+}
+
+/**
+ * Section heading supporting 7 ATS-safe styles & headingCase.
+ * `firstBlockHeight` is the room the section's first entry needs below the heading. Without room
+ * for both, both go to the next page, so the caller draws that entry without checking again.
+ */
+function drawSectionHeading(ctx: PdfRenderCtx, rawTitle: string, firstBlockHeight: number) {
   const { doc, theme, headingFonts, contentWidth } = ctx;
   const { margins, sizes, colors, headingStyle, headingCase } = theme;
   const title = applyHeadingCase(rawTitle, headingCase);
   const charSpacing = headingCase === "small_caps" ? 1.1 : 0;
 
-  ensureSpace(ctx, lookaheadHeight);
+  if (doc.y > margins.top + 5) {
+    const neededHeight =
+      theme.sectionGapPt + sectionHeadingHeight(ctx, title, charSpacing) + firstBlockHeight;
+    // An entry taller than a page can't be kept whole: a page of its own is the most it gets.
+    ensureSpace(ctx, Math.min(neededHeight, ctx.pageHeight - margins.top - margins.bottom));
+  }
   if (doc.y > margins.top + 5) {
     doc.y += theme.sectionGapPt;
   }
@@ -278,6 +302,12 @@ function drawSectionHeading(
       doc.y += 4;
     }
   }
+}
+
+// --- Room for a section's next entry; the first one brings the section heading along ---
+function startEntry(ctx: PdfRenderCtx, title: string, index: number, neededHeight: number) {
+  if (index === 0) drawSectionHeading(ctx, title, neededHeight);
+  else ensureSpace(ctx, neededHeight);
 }
 
 // --- Bullet point text ---
@@ -471,14 +501,13 @@ function renderSummary(ctx: PdfRenderCtx, resumeData: ResumeInput, title: string
   if (!resumeData.summary || isNA(resumeData.summary)) return;
   const { doc, theme, bodyFonts, contentWidth } = ctx;
 
-  drawSectionHeading(ctx, title, 56);
+  drawSectionHeading(ctx, title, 28);
 
   let cleanedSummary = resumeData.summary.replace(/<\/?b>/g, "");
   if (cleanedSummary.startsWith('"') && cleanedSummary.endsWith('"')) {
     cleanedSummary = cleanedSummary.slice(1, -1);
   }
 
-  ensureSpace(ctx, 28);
   doc
     .font(bodyFonts.regular)
     .fontSize(theme.sizes.body)
@@ -497,10 +526,8 @@ function renderTagItems(ctx: PdfRenderCtx, items: string[], title: string) {
   const { doc, theme, bodyFonts, contentWidth } = ctx;
   const { sizes, colors, margins, skillsLayout, skillsSeparator, bulletSymbol } = theme;
 
-  drawSectionHeading(ctx, title, 60);
-
   if (skillsLayout === "inline_wrap") {
-    ensureSpace(ctx, 20);
+    drawSectionHeading(ctx, title, 28);
     const sep = skillsSeparator === "," ? ", " : `  ${skillsSeparator}  `;
     doc
       .font(bodyFonts.regular)
@@ -522,11 +549,10 @@ function renderTagItems(ctx: PdfRenderCtx, items: string[], title: string) {
     const gapX = 5;
     const gapY = 4;
     const chipHeight = chipFontSize + padY * 2;
+
+    drawSectionHeading(ctx, title, 28);
     let cursorX = margins.left;
     let cursorY = doc.y;
-
-    ensureSpace(ctx, chipHeight + 6);
-    cursorY = doc.y;
 
     for (const item of cleanItems) {
       doc.font(bodyFonts.regular).fontSize(chipFontSize);
@@ -573,9 +599,23 @@ function renderTagItems(ctx: PdfRenderCtx, items: string[], title: string) {
   const numColumns = skillsLayout === "grid_2col" ? 2 : 3;
   const colWidth = contentWidth / numColumns;
   const rows = Math.ceil(cleanItems.length / numColumns);
+  const cellLineGap = Math.max(1.2, theme.lineGap * 0.8);
+  const cellPad = (column: number) => (column === 0 ? 0 : 8);
+  const cellWidth = (column: number) => colWidth - cellPad(column) - 4;
+
+  doc.font(bodyFonts.regular).fontSize(sizes.body);
+  const firstRowHeight = Math.max(
+    ...cleanItems.slice(0, numColumns).map((item, column) =>
+      doc.heightOfString(`${bulletSymbol} ${item}`, {
+        width: cellWidth(column),
+        lineGap: cellLineGap,
+      })
+    )
+  );
+  drawSectionHeading(ctx, title, Math.max(28, firstRowHeight));
 
   for (let i = 0; i < rows; i++) {
-    ensureSpace(ctx, 15);
+    if (i > 0) ensureSpace(ctx, 15);
     const rowY = doc.y;
     let maxHeight = 0;
 
@@ -583,17 +623,15 @@ function renderTagItems(ctx: PdfRenderCtx, items: string[], title: string) {
       const itemIndex = i * numColumns + j;
       if (itemIndex < cleanItems.length) {
         const itemText = `${bulletSymbol} ${cleanItems[itemIndex]}`;
-        const colPad = j === 0 ? 0 : 8;
-        const colX = margins.left + j * colWidth + colPad;
-        const adjustedWidth = colWidth - colPad - 4;
+        const colX = margins.left + j * colWidth + cellPad(j);
 
         doc
           .font(bodyFonts.regular)
           .fontSize(sizes.body)
           .fillColor(colors.text)
           .text(itemText, colX, rowY, {
-            width: adjustedWidth,
-            lineGap: Math.max(1.2, theme.lineGap * 0.8),
+            width: cellWidth(j),
+            lineGap: cellLineGap,
           });
 
         const cellHeight = doc.y - rowY;
@@ -615,9 +653,8 @@ function renderExperience(ctx: PdfRenderCtx, resumeData: ResumeInput, title: str
   if (visibleExperiences.length === 0) return;
 
   const { doc, theme, bodyFonts, contentWidth } = ctx;
-  drawSectionHeading(ctx, title, 90);
 
-  for (const exp of visibleExperiences) {
+  for (const [index, exp] of visibleExperiences.entries()) {
     const jobTitle = isNA(exp.job_title) ? "" : exp.job_title;
     const companyParts: string[] = [];
     if (!isNA(exp.company)) companyParts.push(exp.company!);
@@ -647,7 +684,7 @@ function renderExperience(ctx: PdfRenderCtx, resumeData: ResumeInput, title: str
           }) + 4
         : 16;
 
-    ensureSpace(ctx, theme.sizes.jobTitle * 2 + firstBulletH + 14);
+    startEntry(ctx, title, index, theme.sizes.jobTitle * 2 + firstBulletH + 14);
 
     drawEntryHeader(ctx, {
       primaryText: jobTitle,
@@ -684,9 +721,8 @@ function renderEducation(ctx: PdfRenderCtx, resumeData: ResumeInput, title: stri
   if (visibleEducation.length === 0) return;
 
   const { doc, theme } = ctx;
-  drawSectionHeading(ctx, title, 66);
 
-  for (const edu of visibleEducation) {
+  for (const [index, edu] of visibleEducation.entries()) {
     let degreeInfo = isNA(edu.degree) ? "" : edu.degree;
     if (!isNA(edu.field_of_study)) {
       degreeInfo += degreeInfo ? `, ${edu.field_of_study}` : edu.field_of_study;
@@ -703,7 +739,7 @@ function renderEducation(ctx: PdfRenderCtx, resumeData: ResumeInput, title: stri
 
     const institution = isNA(edu.institution) ? "" : edu.institution!;
 
-    ensureSpace(ctx, 42);
+    startEntry(ctx, title, index, 42);
     drawEntryHeader(ctx, {
       primaryText: degreeInfo,
       secondaryText: institution,
@@ -722,9 +758,8 @@ function renderProjects(ctx: PdfRenderCtx, resumeData: ResumeInput, title: strin
   if (visibleProjects.length === 0) return;
 
   const { doc, theme, bodyFonts, contentWidth } = ctx;
-  drawSectionHeading(ctx, title, 72);
 
-  for (const proj of visibleProjects) {
+  for (const [index, proj] of visibleProjects.entries()) {
     const rawProjBullets =
       proj.bullets && proj.bullets.length > 0
         ? proj.bullets.filter((b) => !isNA(b))
@@ -750,7 +785,7 @@ function renderProjects(ctx: PdfRenderCtx, resumeData: ResumeInput, title: strin
           }) + 4
         : 14;
 
-    ensureSpace(ctx, theme.sizes.jobTitle * 2 + firstBulletH + 12);
+    startEntry(ctx, title, index, theme.sizes.jobTitle * 2 + firstBulletH + 12);
 
     drawEntryHeader(ctx, {
       primaryText: proj.name,
@@ -803,13 +838,12 @@ function renderCertifications(ctx: PdfRenderCtx, resumeData: ResumeInput, title:
   if (visibleCertifications.length === 0) return;
 
   const { doc, theme, bodyFonts, contentWidth } = ctx;
-  drawSectionHeading(ctx, title, 60);
 
-  for (const cert of visibleCertifications) {
+  for (const [index, cert] of visibleCertifications.entries()) {
     const certName = isNA(cert.name) ? "" : cert.name;
     const yearText = isNA(cert.year) ? "" : cert.year!;
 
-    ensureSpace(ctx, 38);
+    startEntry(ctx, title, index, 38);
     drawTwoColumnRow(
       ctx,
       certName,
@@ -843,9 +877,8 @@ function renderLanguages(ctx: PdfRenderCtx, resumeData: ResumeInput, title: stri
   if (langList.length === 0) return;
 
   const { doc, theme, bodyFonts, contentWidth } = ctx;
-  drawSectionHeading(ctx, title, 50);
+  drawSectionHeading(ctx, title, 22);
 
-  ensureSpace(ctx, 22);
   doc
     .font(bodyFonts.regular)
     .fontSize(theme.sizes.body)
@@ -874,8 +907,7 @@ function renderCustomSection(
     const content = (section.content || "").trim();
     if (!content || isNA(content)) return;
 
-    drawSectionHeading(ctx, title, 56);
-    ensureSpace(ctx, 28);
+    drawSectionHeading(ctx, title, 28);
     doc
       .font(bodyFonts.regular)
       .fontSize(theme.sizes.body)
@@ -899,9 +931,7 @@ function renderCustomSection(
   );
   if (entries.length === 0) return;
 
-  drawSectionHeading(ctx, title, 72);
-
-  for (const entry of entries) {
+  for (const [index, entry] of entries.entries()) {
     const entryTitle = isNA(entry.title) ? "" : entry.title.trim();
     const rawBullets =
       entry.bullets && entry.bullets.length > 0
@@ -926,7 +956,7 @@ function renderCustomSection(
           }) + 4
         : 0;
 
-    ensureSpace(ctx, theme.sizes.jobTitle * 2 + firstBulletH + 10);
+    startEntry(ctx, title, index, theme.sizes.jobTitle * 2 + firstBulletH + 10);
 
     drawEntryHeader(ctx, {
       primaryText: entryTitle,
@@ -1170,6 +1200,8 @@ function drawDocumentHeader(
 export interface PdfBufferWithMeta {
   buffer: Buffer;
   pageCount: number;
+  /** Characters no resume font has. The PDF shows "?" for them, or leaves emoji out. */
+  unprintable: string[];
 }
 
 export async function buildPdfBufferWithMeta(
@@ -1196,6 +1228,7 @@ export async function buildPdfBufferWithMeta(
     bufferPages: true,
   });
 
+  const unprintable = installPdfTextFallback(doc);
   const bodyFonts = registerPdfFontFamily(doc, theme.bodyFont);
   const headingFonts =
     theme.headingFont === theme.bodyFont
@@ -1300,7 +1333,7 @@ export async function buildPdfBufferWithMeta(
   const pageCount = doc.bufferedPageRange()?.count || 1;
   doc.end();
   const buffer = await pdfPromise;
-  return { buffer, pageCount };
+  return { buffer, pageCount, unprintable: [...unprintable] };
 }
 
 export async function buildPdfBuffer(
@@ -1355,6 +1388,7 @@ export async function buildCoverLetterPdfBuffer(
     bufferPages: true,
   });
 
+  installPdfTextFallback(doc);
   const bodyFonts = registerPdfFontFamily(doc, theme.bodyFont);
   const headingFonts =
     theme.headingFont === theme.bodyFont

@@ -62,6 +62,22 @@ describe("saving checked jobs", () => {
     expect(await job("3")).toMatchObject({ is_active: false });
   });
 
+  it("shows a job again that an earlier plan left out", async () => {
+    for (const [id, verdict] of [["1", "good"], ["2", "maybe"]] as const) {
+      await saveCheckedJob(supabase, post(id), score("maybe"));
+      await saveCheckedJob(supabase, post(id), score("no", 10));
+      expect(await job(id)).toMatchObject({ is_active: false });
+      await saveCheckedJob(supabase, post(id), score(verdict, 90));
+      expect(await job(id)).toMatchObject({ is_active: true, job_state: verdict === "good" ? "new" : "maybe", total_score: 90 });
+    }
+
+    // A post that closed stays away.
+    await saveCheckedJob(supabase, post("3"), score("maybe"));
+    await db.exec("UPDATE jobs SET is_active = false, job_state = 'closed' WHERE job_id = '3'");
+    await saveCheckedJob(supabase, post("3"), score("good", 90));
+    expect(await job("3")).toMatchObject({ is_active: false, job_state: "closed" });
+  });
+
   it("clears Maybe after two weeks, but not what the user passed on or moved", async () => {
     const found = new Date("2026-12-01T00:00:00Z");
     for (const id of ["1", "2", "3"]) await saveCheckedJob(supabase, post(id), score("maybe"), found);

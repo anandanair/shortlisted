@@ -121,6 +121,8 @@ export const finishJob = (supabase: SupabaseClient, job: ClaimedJob, outcome: Jo
       sorter: outcome.sorter ?? null,
       plan_version: outcome.planVersion ?? null,
       answers: outcome.answers ?? null,
+      // It worked, so earlier failures don't count when a changed plan brings the job back.
+      tries: 0,
       claim_id: null,
     },
     "save a result"
@@ -213,6 +215,13 @@ export interface DayCount {
   good: number;
   /** Jobs taken for each kind of work. */
   byDirection: Map<string | null, number>;
+}
+
+/** Whether these sources showed any job since then. */
+export async function gaveJobsSince(supabase: SupabaseClient, sources: QueueSource[], since: Date): Promise<boolean> {
+  const { data, error } = await supabase.from(TABLE).select("id").in("source", sources).gte("last_seen_at", since.toISOString()).limit(1);
+  check(error, "look for a site's last jobs");
+  return (data ?? []).length > 0;
 }
 
 /** What was done today on a site, in the user's time zone, by every computer on this database. */

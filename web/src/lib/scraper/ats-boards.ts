@@ -1,4 +1,4 @@
-import { convertHtmlToMarkdown } from "./html-to-markdown";
+import { convertHtmlToMarkdown, unescapeHtml } from "./html-to-markdown";
 
 interface GreenhouseJobItem {
   id: number | string;
@@ -37,16 +37,7 @@ interface AshbyJobItem {
 }
 
 /** Greenhouse sends its HTML escaped ("&lt;p&gt;"), which would leave the tags in the text. */
-function greenhouseHtml(content: string | null | undefined): string {
-  const html = content || "";
-  if (!html.includes("&lt;") || !html.includes("&gt;")) return html;
-  return html
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'");
-}
+const greenhouseHtml = (content: string | null | undefined): string => unescapeHtml(content || "");
 
 export interface CompanyPageJob {
   job_id: string;

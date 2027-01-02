@@ -7,6 +7,17 @@ const nhm = new NodeHtmlMarkdown({
   ignore: ["img", "script", "style", "nav", "footer", "header", "iframe", "noscript"],
 });
 
+/** HTML that was sent escaped ("&lt;p&gt;") as real HTML. */
+export function unescapeHtml(html: string): string {
+  if (!html.includes("&lt;") || !html.includes("&gt;")) return html;
+  return html
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'");
+}
+
 /**
  * Converts an HTML string (e.g. from job postings) into clean, readable Markdown.
  * Strips scripts, styles, navigation, footer, and other non-content tags.

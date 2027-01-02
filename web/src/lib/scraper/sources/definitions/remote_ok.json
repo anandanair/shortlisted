@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "remote_ok",
+  "name": "RemoteOK",
+  "homepage": "https://remoteok.com",
+  "terms": { "url": "https://remoteok.com/api", "checkedOn": "2026-12-31" },
+  "covers": { "countries": [], "remoteOnly": true, "languages": ["en"], "fields": [] },
+  "reason": "Remote jobs from around the world",
+  "offReason": "Only has remote jobs, mostly in tech and online work",
+  "format": "json",
+  "lists": [
+    { "name": "newest", "url": "https://remoteok.com/api" },
+    { "name": "tags", "url": "https://remoteok.com/api?tag={tag}", "maxTags": 8 }
+  ],
+  "hosts": ["www.remoteok.com"],
+  "items": "",
+  "idPrefix": "remoteok_",
+  "maxAgeDays": 30,
+  "job": {
+    "id": { "from": "id" },
+    "title": { "from": "position" },
+    "company": { "from": "company" },
+    "location": { "from": "location", "default": "Remote Worldwide" },
+    "url": { "from": "url", "default": "https://remoteok.com/remote-jobs/{id}" },
+    "postedAt": { "from": "date" },
+    "description": { "from": "description", "as": "html", "default": "{title} at {company}" },
+    "workplace": { "default": "remote" },
+    "salaryMin": { "from": "salary_min" },
+    "salaryMax": { "from": "salary_max" },
+    "salaryCurrency": { "default": "USD" },
+    "salaryPeriod": { "default": "year" }
+  }
+}

@@ -32,6 +32,8 @@ export interface ResumePreviewCanvasProps {
   scale?: number;
   onPageCountChange?: (numPages: number) => void;
   onSyncingChange?: (isSyncing: boolean) => void;
+  /** Characters the PDF can't show (empty when all are fine). */
+  onUnprintableChange?: (characters: string) => void;
   onPdfReady?: (pdfData: Uint8Array | null) => void;
   onPdfBlobReady?: (blobUrl: string | null) => void; // Backward compatibility
 }
@@ -59,6 +61,7 @@ const ResumePreviewCanvas = forwardRef<
     scale = 1.0,
     onPageCountChange,
     onSyncingChange,
+    onUnprintableChange,
     onPdfReady,
     onPdfBlobReady,
   },
@@ -73,6 +76,9 @@ const ResumePreviewCanvas = forwardRef<
 
   const onSyncingChangeRef = useRef(onSyncingChange);
   onSyncingChangeRef.current = onSyncingChange;
+
+  const onUnprintableChangeRef = useRef(onUnprintableChange);
+  onUnprintableChangeRef.current = onUnprintableChange;
 
   const onPdfReadyRef = useRef(onPdfReady);
   onPdfReadyRef.current = onPdfReady;
@@ -139,6 +145,10 @@ const ResumePreviewCanvas = forwardRef<
             onPageCountChangeRef.current?.(count);
           }
         }
+
+        onUnprintableChangeRef.current?.(
+          decodeURIComponent(res.headers.get("X-Unprintable") ?? "")
+        );
 
         // Read raw in-memory bytes directly — eliminates all blob URL revocation errors
         const arrayBuffer = await res.arrayBuffer();

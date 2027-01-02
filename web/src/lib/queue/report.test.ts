@@ -74,6 +74,25 @@ describe("a day", () => {
   });
 });
 
+describe("a job site that doesn't work", () => {
+  const run = (at: string, visit: object) =>
+    db.query("INSERT INTO automation_runs (workflow_name, trigger_type, workflow_id, status, started_at, metrics) VALUES ('x', 'schedule', 'visit', 'success', $1, $2)", [at, JSON.stringify({ visit })]);
+
+  it("is told once, and only on the days it didn't work", async () => {
+    await run("2026-12-25T09:00:00Z", { brokenSites: [{ site: "arbeitnow", kind: "not_found" }] });
+    await run("2026-12-25T10:00:00Z", { brokenSites: [{ site: "arbeitnow", kind: "not_found" }] });
+    await run("2026-12-26T09:00:00Z", { brokenSites: [] });
+    expect((await report(1)).brokenSites).toEqual([{ id: "arbeitnow", label: "Arbeitnow", kind: "not_found" }]);
+    expect((await report()).brokenSites).toEqual([]);
+  });
+
+  it("ignores what it doesn't know, such as a site a newer version had", async () => {
+    await run("2026-12-26T09:00:00Z", { brokenSites: [{ site: "newer_site", kind: "not_found" }, { site: "remote_ok", kind: "odd" }, {}] });
+    await run("2026-12-26T10:00:00Z", { problems: ["LinkedIn paused."] }); // from before sites were checked
+    expect(await report()).toMatchObject({ brokenSites: [], problems: ["LinkedIn paused."] });
+  });
+});
+
 describe("the jobs that didn't make it", () => {
   it("lists them best first, with the reason, and knows which are on the list", async () => {
     const claimed_at = "2026-12-26T09:00:00Z";

@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { Archive, FileClock, Inbox, Star, ThumbsUp } from "lucide-react";
+import { siteName, SITES, type SiteId } from "@/lib/scraper/sources/registry";
 import type { DashboardStats } from "@/types";
 import { card, cardHint, cardTitle, sectionLabel } from "./ui";
+
+const OTHER_DOTS = ["bg-violet", "bg-success", "bg-blue"];
 
 interface JobPipelineCardProps {
   stats: DashboardStats;
@@ -17,12 +20,18 @@ export default function JobPipelineCard({ stats, matchesCount, maybeCount, inter
     { label: "Interested", value: interestedCount, href: "/jobs/interested", icon: ThumbsUp, tone: "bg-success-soft text-success" },
   ];
 
-  const sources = [
-    { label: "LinkedIn", value: stats.linkedInJobsCount, dot: "bg-info" },
-    { label: "MyCareersFuture", value: stats.careersFutureJobsCount, dot: "bg-teal" },
-    { label: "RemoteOK", value: stats.remoteOkJobsCount ?? 0, dot: "bg-purple" },
-    { label: "Company sites", value: stats.atsJobsCount ?? 0, dot: "bg-orange" },
-  ];
+  const counts: Partial<Record<SiteId, { value: number; dot: string }>> = {
+    linkedin: { value: stats.linkedInJobsCount, dot: "bg-info" },
+    careers_future: { value: stats.careersFutureJobsCount, dot: "bg-teal" },
+    remote_ok: { value: stats.remoteOkJobsCount ?? 0, dot: "bg-purple" },
+    ats: { value: stats.atsJobsCount ?? 0, dot: "bg-orange" },
+  };
+  const sources = SITES.flatMap((site, i) => {
+    // Sites that came later only cover some places, so they show once they have jobs.
+    const value = stats.otherSiteCounts?.[site.id] ?? 0;
+    const count = counts[site.id] ?? (value > 0 ? { value, dot: OTHER_DOTS[i % OTHER_DOTS.length] } : null);
+    return count ? [{ label: siteName(site, "counts"), ...count }] : [];
+  });
   const sourceTotal = sources.reduce((n, s) => n + s.value, 0);
 
   return (

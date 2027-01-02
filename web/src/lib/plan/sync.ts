@@ -69,5 +69,5 @@ export async function syncPlan(before: SearchPlan, after: SearchPlan, llm: Sugge
   if (!answer || (editedBrief ? !Array.isArray(answer.edits) : !brief)) throw new Error("The AI's answer couldn't be read.");
   const clashes = cleanList(answer.clashes, 4, 300);
   if (!editedBrief) return { plan: { ...after, brief }, clashes };
-  return { plan: preparePlan(applyPlanEdits(after, answer.edits, (field) => editedParts.includes(field))), clashes };
+  return { plan: preparePlan(applyPlanEdits(after, answer.edits, (field) => editedParts.includes(field)), after), clashes };
 }

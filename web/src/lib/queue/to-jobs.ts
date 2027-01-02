@@ -46,7 +46,8 @@ export async function saveCheckedJob(supabase: SupabaseClient, post: ScrapedJob,
     if (data?.length) return;
   }
   // It was a maybe before the plan changed. On the list, or touched, it stays as it is.
-  const { error } = await untouchedMaybes(supabase, verdict === "no" ? { is_active: false } : { ...scoreColumns(score, now), ...state }).eq("job_id", jobId).is("maybe_since", null);
+  // An earlier plan may have hidden it, so it is shown again. Closed posts have another state.
+  const { error } = await untouchedMaybes(supabase, verdict === "no" ? { is_active: false } : { ...scoreColumns(score, now), ...state, is_active: true }).eq("job_id", jobId).is("maybe_since", null);
   check(error, "update a job in Maybe");
 }
 
