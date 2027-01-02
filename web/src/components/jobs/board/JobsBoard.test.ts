@@ -33,7 +33,7 @@ vi.mock("./JobRow", () => ({
 import JobsBoard from "./JobsBoard";
 
 const job = (id: string) => ({ job_id: id, job_state: "maybe", status: "new", is_interested: null }) as unknown as Job;
-const patch = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true }));
+const patch = vi.fn(async (_url: string, init: RequestInit) => ({ ok: true, json: async () => JSON.parse(init.body as string) }));
 const sent = () => patch.mock.calls.map(([url, init]) => [url, JSON.parse(init.body as string).is_interested]);
 
 describe("Not for me in the jobs list", () => {
