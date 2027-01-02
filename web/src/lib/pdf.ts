@@ -306,8 +306,58 @@ function drawSectionHeading(ctx: PdfRenderCtx, rawTitle: string, firstBlockHeigh
 
 // --- Room for a section's next entry; the first one brings the section heading along ---
 function startEntry(ctx: PdfRenderCtx, title: string, index: number, neededHeight: number) {
+  const { margins } = ctx.theme;
   if (index === 0) drawSectionHeading(ctx, title, neededHeight);
-  else ensureSpace(ctx, neededHeight);
+  // An entry taller than a page gets a page of its own, but never an empty page before it.
+  else ensureSpace(ctx, Math.min(neededHeight, ctx.pageHeight - margins.top - margins.bottom));
+}
+
+/**
+ * Room an entry needs from its title to the end of its first bullet, so the two stay on one page.
+ * `metaLines` are the lines between them: the link and the technologies.
+ */
+function entryStartHeight(
+  ctx: PdfRenderCtx,
+  header: EntryHeader,
+  metaLines: { text: string; font: string; gapAfter: number }[],
+  firstBullet: string | undefined
+): number {
+  const { doc, theme, contentWidth } = ctx;
+  let height = entryHeaderHeight(ctx, header);
+  for (const line of metaLines) {
+    doc.font(line.font).fontSize(theme.sizes.meta);
+    height += doc.heightOfString(line.text, { width: contentWidth }) + line.gapAfter;
+  }
+  if (firstBullet) height += bulletHeight(ctx, firstBullet);
+  return height;
+}
+
+/** The bullets an entry shows: its own, or its description split into lines. */
+function entryBullets(
+  bullets: string[] | null | undefined,
+  description: string | null | undefined
+): string[] {
+  const raw =
+    bullets && bullets.length > 0 ? bullets : isNA(description) ? [] : getBulletLines(description!);
+  return raw.filter((b) => !isNA(b)).map(cleanBulletText).filter((b) => !isNA(b));
+}
+
+/** "Technologies: …", or "" when the entry has none. */
+function technologiesLine(ctx: PdfRenderCtx, technologies: string[] | null | undefined): string {
+  const names = (technologies || []).filter((t) => !isNA(t));
+  if (names.length === 0) return "";
+  return `${ctx.theme.showTechnologiesLabel ? "Technologies: " : ""}${names.join(", ")}`;
+}
+
+/** How far drawBullet moves down the page. */
+function bulletHeight(ctx: PdfRenderCtx, text: string): number {
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
+  doc.font(bodyFonts.regular).fontSize(theme.sizes.body);
+  const textHeight = doc.heightOfString(`${theme.bulletSymbol} ${text}`, {
+    width: contentWidth - 12,
+    lineGap: theme.lineGap,
+  });
+  return textHeight + theme.bulletGapPt;
 }
 
 // --- Bullet point text ---
@@ -315,14 +365,6 @@ function drawBullet(ctx: PdfRenderCtx, text: string) {
   const { doc, theme, bodyFonts, contentWidth } = ctx;
   const { sizes, colors, margins, lineGap, bulletSymbol, bulletGapPt } = theme;
   const line = `${bulletSymbol} ${text}`;
-
-  doc.font(bodyFonts.regular).fontSize(sizes.body);
-  const bulletHeight = doc.heightOfString(line, {
-    width: contentWidth - 12,
-    lineGap,
-  });
-
-  ensureSpace(ctx, bulletHeight + bulletGapPt);
 
   doc
     .font(bodyFonts.regular)
@@ -335,11 +377,11 @@ function drawBullet(ctx: PdfRenderCtx, text: string) {
   doc.y += bulletGapPt;
 }
 
+/** startEntry already made room for the first bullet, so it always stays below the entry's title. */
 function drawBulletList(ctx: PdfRenderCtx, bullets: string[]) {
-  for (const bulletText of bullets) {
-    if (!isNA(bulletText)) {
-      drawBullet(ctx, bulletText);
-    }
+  for (const [index, bulletText] of bullets.entries()) {
+    if (index > 0) ensureSpace(ctx, bulletHeight(ctx, bulletText));
+    drawBullet(ctx, bulletText);
   }
 }
 
@@ -382,17 +424,47 @@ function drawTwoColumnRow(
   }
 }
 
-// --- Shared entry header renderer supporting Title-first, Company-first, Compact 1-line & Right/Inline dates ---
-function drawEntryHeader(
-  ctx: PdfRenderCtx,
-  opts: {
-    primaryText: string;
-    secondaryText: string;
-    dates: string;
-    subtitleFallback?: string;
-    dateWidth?: number;
+interface EntryHeader {
+  primaryText: string;
+  secondaryText: string;
+  dates: string;
+  subtitleFallback?: string;
+  dateWidth?: number;
+}
+
+/** How far drawEntryHeader moves down the page. Keep the two in step. */
+function entryHeaderHeight(ctx: PdfRenderCtx, opts: EntryHeader): number {
+  const { doc, theme, bodyFonts, contentWidth } = ctx;
+  const { sizes, entryHeaderLayout, datePlacement } = theme;
+  const measure = (text: string, font: string, size: number, width: number) =>
+    text ? doc.font(font).fontSize(size).heightOfString(text.replace(/<\/?b>/g, ""), { width }) : 0;
+
+  const titleHeight = (title: string) => {
+    if (opts.dates && datePlacement === "right") {
+      const dateWidth = opts.dateWidth ?? 138;
+      return Math.max(
+        measure(title, bodyFonts.bold, sizes.jobTitle, contentWidth - dateWidth),
+        measure(opts.dates, bodyFonts.italic, sizes.meta, dateWidth)
+      );
+    }
+    // Dates behind the title are printed smaller, so this is at least as tall as what is drawn.
+    const text = [title, opts.dates && `(${opts.dates})`].filter(Boolean).join("  ");
+    return measure(text, bodyFonts.bold, sizes.jobTitle, contentWidth);
+  };
+
+  if (entryHeaderLayout === "compact_inline") {
+    return titleHeight([opts.primaryText, opts.secondaryText].filter(Boolean).join(" — ")) + 2;
   }
-) {
+
+  const isCompanyFirst = entryHeaderLayout === "company_first" && opts.secondaryText;
+  const line1 = isCompanyFirst ? opts.secondaryText : opts.primaryText;
+  const line2 = isCompanyFirst ? opts.primaryText : opts.secondaryText;
+  const line2Font = isCompanyFirst ? bodyFonts.italic : bodyFonts.bold;
+  return titleHeight(line1) + (line2 ? measure(line2, line2Font, sizes.body, contentWidth) + 2.5 : 1.5);
+}
+
+// --- Shared entry header renderer supporting Title-first, Company-first, Compact 1-line & Right/Inline dates ---
+function drawEntryHeader(ctx: PdfRenderCtx, opts: EntryHeader) {
   const { doc, theme, bodyFonts, contentWidth } = ctx;
   const { sizes, colors, margins, entryHeaderLayout, datePlacement } = theme;
   const rightWidth = opts.dateWidth ?? 138;
@@ -662,50 +734,28 @@ function renderExperience(ctx: PdfRenderCtx, resumeData: ResumeInput, title: str
     const companyLocation = companyParts.join(" | ");
     const dates = formatDateRange(exp.start_date, exp.end_date, theme.dateSeparator);
 
-    const rawBullets =
-      exp.bullets && exp.bullets.length > 0
-        ? exp.bullets.filter((b) => !isNA(b))
-        : !isNA(exp.description)
-        ? getBulletLines(exp.description!)
-        : [];
-    const bullets = rawBullets.map(cleanBulletText).filter(Boolean);
-
-    const hasRoleTech =
-      exp.technologies &&
-      exp.technologies.length > 0 &&
-      !(exp.technologies.length === 1 && exp.technologies[0] === "NA");
-
-    doc.font(bodyFonts.regular).fontSize(theme.sizes.body);
-    const firstBulletH =
-      bullets.length > 0
-        ? doc.heightOfString(`${theme.bulletSymbol} ${bullets[0]}`, {
-            width: contentWidth - 12,
-            lineGap: theme.lineGap,
-          }) + 4
-        : 16;
-
-    startEntry(ctx, title, index, theme.sizes.jobTitle * 2 + firstBulletH + 14);
-
-    drawEntryHeader(ctx, {
+    const bullets = entryBullets(exp.bullets, exp.description);
+    const technologies = technologiesLine(ctx, exp.technologies);
+    const header: EntryHeader = {
       primaryText: jobTitle,
       secondaryText: companyLocation,
       dates,
       dateWidth: 144,
-    });
+    };
+    const metaLines = technologies
+      ? [{ text: technologies, font: bodyFonts.italic, gapAfter: 2.5 }]
+      : [];
 
-    if (hasRoleTech && exp.technologies) {
-      const techList = exp.technologies.filter((t) => !isNA(t));
-      if (techList.length > 0) {
-        const prefix = theme.showTechnologiesLabel ? "Technologies: " : "";
-        doc
-          .font(bodyFonts.italic)
-          .fontSize(theme.sizes.meta)
-          .fillColor(theme.colors.light)
-          .text(`${prefix}${techList.join(", ")}`, theme.margins.left, doc.y, {
-            width: contentWidth,
-          });
-        doc.y += 2.5;
-      }
+    startEntry(ctx, title, index, entryStartHeight(ctx, header, metaLines, bullets[0]));
+    drawEntryHeader(ctx, header);
+
+    if (technologies) {
+      doc
+        .font(bodyFonts.italic)
+        .fontSize(theme.sizes.meta)
+        .fillColor(theme.colors.light)
+        .text(technologies, theme.margins.left, doc.y, { width: contentWidth });
+      doc.y += 2.5;
     }
 
     if (bullets.length > 0) {
@@ -760,39 +810,25 @@ function renderProjects(ctx: PdfRenderCtx, resumeData: ResumeInput, title: strin
   const { doc, theme, bodyFonts, contentWidth } = ctx;
 
   for (const [index, proj] of visibleProjects.entries()) {
-    const rawProjBullets =
-      proj.bullets && proj.bullets.length > 0
-        ? proj.bullets.filter((b) => !isNA(b))
-        : !isNA(proj.description)
-        ? getBulletLines(proj.description!)
-        : [];
-    const projBullets = rawProjBullets.map(cleanBulletText).filter(Boolean);
-
-    const hasTech =
-      proj.technologies &&
-      proj.technologies.length > 0 &&
-      !(proj.technologies.length === 1 && proj.technologies[0] === "NA");
+    const projBullets = entryBullets(proj.bullets, proj.description);
+    const technologies = technologiesLine(ctx, proj.technologies);
 
     const dateText = !isNA(proj.date) ? proj.date! : "";
     const roleText = !isNA(proj.role) ? proj.role! : "";
 
-    doc.font(bodyFonts.regular).fontSize(theme.sizes.body);
-    const firstBulletH =
-      projBullets.length > 0
-        ? doc.heightOfString(`${theme.bulletSymbol} ${projBullets[0]}`, {
-            width: contentWidth - 12,
-            lineGap: theme.lineGap,
-          }) + 4
-        : 14;
-
-    startEntry(ctx, title, index, theme.sizes.jobTitle * 2 + firstBulletH + 12);
-
-    drawEntryHeader(ctx, {
+    const header: EntryHeader = {
       primaryText: proj.name,
       secondaryText: roleText,
       dates: dateText,
       dateWidth: 140,
-    });
+    };
+    const metaLines = [
+      ...(isNA(proj.url) ? [] : [{ text: proj.url!, font: bodyFonts.regular, gapAfter: 2 }]),
+      ...(technologies ? [{ text: technologies, font: bodyFonts.italic, gapAfter: 2.5 }] : []),
+    ];
+
+    startEntry(ctx, title, index, entryStartHeight(ctx, header, metaLines, projBullets[0]));
+    drawEntryHeader(ctx, header);
 
     if (!isNA(proj.url)) {
       const href = normalizeLinkHref(proj.url!);
@@ -808,19 +844,13 @@ function renderProjects(ctx: PdfRenderCtx, resumeData: ResumeInput, title: strin
       doc.y += 2;
     }
 
-    if (hasTech && proj.technologies) {
-      const techList = proj.technologies.filter((t) => !isNA(t));
-      if (techList.length > 0) {
-        const prefix = theme.showTechnologiesLabel ? "Technologies: " : "";
-        doc
-          .font(bodyFonts.italic)
-          .fontSize(theme.sizes.meta)
-          .fillColor(theme.colors.light)
-          .text(`${prefix}${techList.join(", ")}`, theme.margins.left, doc.y, {
-            width: contentWidth,
-          });
-        doc.y += 2.5;
-      }
+    if (technologies) {
+      doc
+        .font(bodyFonts.italic)
+        .fontSize(theme.sizes.meta)
+        .fillColor(theme.colors.light)
+        .text(technologies, theme.margins.left, doc.y, { width: contentWidth });
+      doc.y += 2.5;
     }
 
     if (projBullets.length > 0) {
@@ -933,13 +963,7 @@ function renderCustomSection(
 
   for (const [index, entry] of entries.entries()) {
     const entryTitle = isNA(entry.title) ? "" : entry.title.trim();
-    const rawBullets =
-      entry.bullets && entry.bullets.length > 0
-        ? entry.bullets.filter((b) => !isNA(b))
-        : !isNA(entry.description)
-        ? getBulletLines(entry.description!)
-        : [];
-    const bullets = rawBullets.map(cleanBulletText).filter(Boolean);
+    const bullets = entryBullets(entry.bullets, entry.description);
 
     const subtitleParts: string[] = [];
     if (!isNA(entry.subtitle)) subtitleParts.push(entry.subtitle!.trim());
@@ -947,23 +971,18 @@ function renderCustomSection(
     const subtitleLine = subtitleParts.join(" | ");
     const dateText = !isNA(entry.date) ? entry.date!.trim() : "";
 
-    doc.font(bodyFonts.regular).fontSize(theme.sizes.body);
-    const firstBulletH =
-      bullets.length > 0
-        ? doc.heightOfString(`${theme.bulletSymbol} ${bullets[0]}`, {
-            width: contentWidth - 12,
-            lineGap: theme.lineGap,
-          }) + 4
-        : 0;
-
-    startEntry(ctx, title, index, theme.sizes.jobTitle * 2 + firstBulletH + 10);
-
-    drawEntryHeader(ctx, {
+    const header: EntryHeader = {
       primaryText: entryTitle,
       secondaryText: subtitleLine,
       dates: dateText,
       dateWidth: 140,
-    });
+    };
+    const metaLines = isNA(entry.url)
+      ? []
+      : [{ text: entry.url!.trim(), font: bodyFonts.regular, gapAfter: 2 }];
+
+    startEntry(ctx, title, index, entryStartHeight(ctx, header, metaLines, bullets[0]));
+    drawEntryHeader(ctx, header);
 
     if (!isNA(entry.url)) {
       const rawUrl = entry.url!.trim();
