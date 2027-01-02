@@ -53,6 +53,14 @@ export interface ListDefinition {
   tags?: Record<string, string>;
 }
 
+/** One job by its id, for a site that leaves the text out of some lists. Such a job is opened only when it looks promising. */
+export interface PageDefinition {
+  /** Holds {id}, the site's own id of the job. */
+  url: string;
+  /** The field that holds the job, when the answer isn't the job itself. */
+  item?: string;
+}
+
 export interface SiteDefinition {
   schemaVersion: typeof DEFINITION_VERSION;
   id: string;
@@ -71,6 +79,8 @@ export interface SiteDefinition {
   hosts?: string[];
   /** JSON only: the field that holds the jobs. Empty when the answer itself is the list. */
   items?: string;
+  /** JSON only. Without it, every list has to hold the texts. */
+  page?: PageDefinition;
   idPrefix: string;
   /** Older jobs are left out. Jobs without a date stay. */
   maxAgeDays: number;
@@ -133,7 +143,7 @@ export function definitionProblems(raw: unknown): string[] {
     else if (!PUBLIC_HOST.test(url.hostname) || url.port || url.username || url.password) say(where, "must be on a public site, without a port or a login");
   };
 
-  onlyKnown(raw, "", ["schemaVersion", "id", "name", "homepage", "terms", "covers", "reason", "offReason", "format", "lists", "hosts", "items", "idPrefix", "maxAgeDays", "job"]);
+  onlyKnown(raw, "", ["schemaVersion", "id", "name", "homepage", "terms", "covers", "reason", "offReason", "format", "lists", "hosts", "items", "page", "idPrefix", "maxAgeDays", "job"]);
   if (raw.schemaVersion !== DEFINITION_VERSION) say("schemaVersion", `must be ${DEFINITION_VERSION}`);
   if (typeof raw.id !== "string" || !/^[a-z][a-z0-9_]*$/.test(raw.id)) say("id", "must be small letters, digits and _");
   text(raw.name, "name");
@@ -145,6 +155,17 @@ export function definitionProblems(raw: unknown): string[] {
   if (raw.format === "rss") {
     if (raw.items !== undefined) say("items", "isn't used with rss, where every item is a job");
   } else if (typeof raw.items !== "string") say("items", "must name the field that holds the jobs, or be empty when the answer is the list");
+  if (raw.page !== undefined) {
+    if (raw.format === "rss") say("page", "isn't used with rss");
+    if (!isObject(raw.page)) say("page", "must say where one job is");
+    else {
+      onlyKnown(raw.page, "page", ["url", "item"]);
+      link(raw.page.url, "page.url");
+      if (placeholders(String(raw.page.url)).join() !== "id") say("page.url", "must hold {id} once, and nothing else in { }");
+      if (/^https:\/\/[^/?#]*[{}]/.test(String(raw.page.url))) say("page.url", "{id} can't be part of the host");
+      if (raw.page.item !== undefined) text(raw.page.item, "page.item");
+    }
+  }
   if (typeof raw.idPrefix !== "string" || !/^[a-z0-9]+_$/.test(raw.idPrefix)) say("idPrefix", 'must be small letters or digits and end with _, for example "example_"');
   if (!isCount(raw.maxAgeDays, 365)) say("maxAgeDays", "must be a whole number from 1 to 365");
 

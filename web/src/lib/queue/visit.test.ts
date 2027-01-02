@@ -286,6 +286,28 @@ describe("the other sites", () => {
   });
 });
 
+describe("FreshRemoteRoles", () => {
+  it("reads a field's list without texts and then each job by its id, and isn't reported as broken", async () => {
+    const plan = makePlan({ directions: ["frontend", "design", "marketing"].map((tag) => ({ id: tag, name: tag, terms: [tag], remoteTags: [tag] })) });
+    await activatePlan(supabase, { ...plan, sources: [{ id: "fresh_remote_roles", enabled: true, reason: "" }] }, "edit");
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (address: string) => {
+      const url = new URL(address);
+      const [field, id] = [url.searchParams.get("direction"), url.pathname.split("/jobs/")[1]];
+      asked.push(id ?? field ?? "newest");
+      if (field && url.searchParams.has("include")) return new Response("{}", { status: 400 });
+      const job = (key: string) => ({ id: key, title: `Job ${key}`, company: `C ${key}`, url: `https://freshremoteroles.com/jobs/${key}`, ...(field ? {} : { description: LONG }) });
+      return new Response(JSON.stringify(id ? job(id) : { jobs: [job(`${field ?? "newest"}1`)] }));
+    });
+    const { brokenSites, reads } = await visit(9);
+    expect(brokenSites).toEqual([]);
+    expect(asked.slice(0, 4)).toEqual(["newest", "engineering", "design", "marketing"]);
+    expect(asked.slice(4).sort()).toEqual(["design1", "engineering1", "marketing1"]);
+    expect(reads.fresh_remote_roles).toMatchObject({ opened: 3, no: 4, failed: 0 });
+    expect((await rows()).map((row) => row.post?.description)).toEqual(Array(4).fill(LONG.trim()));
+  });
+});
+
 describe("a site that stopped working", () => {
   const nurse = (id: string) => ({ id, position: `Nurse ${id}`, company: "C", description: LONG, location: "Leeds" });
   /** What RemoteOK answers: jobs, another body, or an HTTP status. */

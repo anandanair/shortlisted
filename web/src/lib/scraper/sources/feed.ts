@@ -3,8 +3,8 @@ import { emptyResult, finishWord, storePage } from "@/lib/queue/find";
 import { parseDefinition, type ListDefinition, type SiteDefinition } from "./definition";
 import type { DefinedSiteId } from "./definitions";
 import type { ListCheck } from "./health";
-import { readList, type ListPage } from "./reader";
-import { notToday, type JobSource } from "./source";
+import { readJob, readList, type ListPage } from "./reader";
+import { notToday, openPage, type JobSource } from "./source";
 
 interface FeedList {
   list: ListDefinition;
@@ -57,7 +57,7 @@ async function checkedList(
   return { ok: read.ok, check };
 }
 
-/** A job site that is described as data (definitions/). Its lists hold the text of every job. */
+/** A job site that is described as data (definitions/). Its lists hold the text of every job, or its `page` gives it. */
 export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
   const definition = parseDefinition(raw);
   if (definition.id !== id) throw new Error(`The description of "${definition.id}" is listed as "${id}".`);
@@ -85,7 +85,8 @@ export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
               postedAt: job.posted_at ?? null,
               searchWord: feed.tag ?? null,
               direction: feed.direction,
-              post: job,
+              // Without its text, the job is opened by its id when its turn comes.
+              post: definition.page && !job.description ? null : job,
             })),
             result
           )
@@ -96,8 +97,10 @@ export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
       return result;
     },
 
-    /** The text comes with the list, so there is no page to open. */
-    read: async () => ({ kind: "failed", reason: `${definition.name} sent no text` }),
+    read: async (job) =>
+      definition.page
+        ? openPage((onGone) => readJob(definition, job.listing_id, onGone))
+        : { kind: "failed", reason: `${definition.name} sent no text` }, // the text comes with the list, so there is no page to open
 
     /** The first page of its first list that isn't about one tag. */
     async test() {
