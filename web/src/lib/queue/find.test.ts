@@ -84,6 +84,9 @@ describe("certain no's", () => {
     expect(avoiding("C++", "C++ Developer")).toBe("avoided_skill");
     expect(avoiding("C#", "C# Developer")).toBe("avoided_skill");
     expect(avoiding("R", "Réceptionniste")).toBeNull();
+    expect(avoiding("R", "R&D Manager")).toBeNull();
+    expect(avoiding("R", "R Developer")).toBe("avoided_skill");
+    expect(avoiding("C", "C&C++ Developer")).toBe("avoided_skill");
     expect(avoiding("Java", "Java-based Developer")).toBe("avoided_skill");
   });
 
