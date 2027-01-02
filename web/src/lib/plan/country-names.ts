@@ -180,7 +180,7 @@ const STATES: Record<string, string> = {
 };
 
 /** Regions that would otherwise look like the United States. */
-export const NO_COUNTRY = ["north america", "south america", "latin america", "central america"];
+export const NO_COUNTRY = ["north america", "northern america", "south america", "southern america", "latin america", "central america"];
 
 /** "Zürich, Schweiz" becomes "zurich schweiz". */
 export const plain = (text: string) =>
