@@ -97,7 +97,7 @@ describe("resolveGeoLocation", () => {
     expect(resolveGeoLocation("London, Ontario", "102257491")).toEqual({ name: "London, Ontario", geoId: "", isPreset: false });
   });
 
-  it.each(["South America", "Latin America", "North America", "Central America", "south america", "Latin America and the Caribbean"])(
+  it.each(["South America", "Latin America", "North America", "Central America", "south america", "Southern America", "Northern America", "Latin America and the Caribbean"])(
     "keeps the region %s as typed",
     (place) => {
       const asTyped = { name: place, geoId: "", isPreset: false };
@@ -164,7 +164,7 @@ describe("placeOptions", () => {
   });
 
   it("offers only the typed region, not the United States", () => {
-    for (const place of ["South America", "Latin America", "North America", "Central America"]) {
+    for (const place of ["South America", "Southern America", "Latin America", "North America", "Northern America", "Central America"]) {
       expect(options(place), place).toEqual({ completions: [], typed: place, mentioned: [] });
     }
     expect(options("America")).toEqual({ completions: ["United States"], typed: null, mentioned: [] });
