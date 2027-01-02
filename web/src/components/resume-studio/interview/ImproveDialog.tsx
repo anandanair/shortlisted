@@ -368,7 +368,7 @@ function Steps({
     </div>,
     <>
       <button type="button" className={plainButton} disabled={correction !== null} onClick={() => change({ correction: "" })}>
-        Something&apos;s off
+        Ask for changes
       </button>
       <button type="button" className={primaryButton} disabled={!draft.lines.some(changesEntry)} onClick={accept}>
         Put in my resume

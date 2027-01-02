@@ -71,6 +71,20 @@ const result = (line: DraftLine): string[] => (!line.on ? line.old : oneLine(lin
 
 export const changesEntry = (line: DraftLine): boolean => JSON.stringify(result(line)) !== JSON.stringify(line.old);
 
+/** What the draft does with a bullet. "left-out": it has no place for the old one, which stays unless the user removes it. */
+export function bulletChange({ old, written }: DraftLine): "new" | "changed" | "same" | "left-out" {
+  if (written === "") return "left-out";
+  if (old.length === 0) return "new";
+  return old.length === 1 && old[0] === written ? "same" : "changed";
+}
+
+/** What happens to the bullets of an existing entry, such as "1 changed, 2 new". */
+export function bulletSummary(lines: DraftLine[]): string {
+  const count = (kind: ReturnType<typeof bulletChange>) => lines.filter((l) => l.kind === "bullet" && l.on && bulletChange(l) === kind).length;
+  const parts = [[count("changed"), "changed"], [count("new"), "new"], [count("left-out"), "removed"]] as const;
+  return parts.filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`).join(", ") || "none changed";
+}
+
 /** The draft was written for what the entry says now. */
 export function isCurrent(resume: Resume, index: number, interview: ResumeInterview): boolean {
   const entry = entryAt(resume, interview.entry.kind, index);
@@ -78,6 +92,13 @@ export function isCurrent(resume: Resume, index: number, interview: ResumeInterv
 }
 
 export const isInSkills = (resume: Resume, tool: string): boolean => (resume.skills || []).some((s) => sameText(s, tool));
+
+/** The tools that will be added and aren't in the skills yet. */
+export const toolsForSkills = (resume: Resume, lines: DraftLine[]): DraftLine[] =>
+  lines.filter((l) => l.kind === "tool" && l.on && oneLine(l.text) && !isInSkills(resume, oneLine(l.text)));
+
+/** One choice for all tools, so one that is brought back later follows it too. */
+export const withSkills = (lines: DraftLine[], skill: boolean): DraftLine[] => lines.map((l) => (l.kind === "tool" ? { ...l, skill } : l));
 
 /**
  * The resume with the accepted lines in this one entry, or null when the entry isn't the one the
