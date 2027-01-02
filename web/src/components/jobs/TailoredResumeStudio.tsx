@@ -27,6 +27,7 @@ import { useCoverLetter } from "@/components/cover-letter/CoverLetterProvider";
 import { UnsavedChangesBar } from "@/components/shared/UnsavedChangesBar";
 import { iconPill, segmentItem, segmentTrack } from "@/components/shared/surfaces";
 import { getCompanyAvatarClass, getCompanyInitials } from "@/lib/applied-status";
+import JobSiteLink from "@/components/desktop/JobSiteLink";
 import { jobFormUrl } from "@/lib/apply/job-link";
 import { targetPagesFor } from "@/lib/tailoring-fit";
 import ResumeStyleSidebar from "@/components/resume-studio/ResumeStyleSidebar";
@@ -670,16 +671,14 @@ export default function TailoredResumeStudio({
             </button>
 
             {jobLink && (
-              <a
+              <JobSiteLink
                 href={jobLink}
-                target="_blank"
-                rel="noreferrer"
                 className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
                 title="Open the job posting to apply"
               >
                 <span className="max-sm:sr-only">Apply</span>
                 <ExternalLink className="size-3.5" />
-              </a>
+              </JobSiteLink>
             )}
           </div>
         </div>

@@ -43,6 +43,7 @@ import { useTellUsWhy } from "@/components/jobs/pass/PassReasonDialog";
 import { emitHabitChanged } from "@/lib/habit-events";
 import { markJobApplied, recordApply, tailorResume, undoJobApplied, withTailoredResume } from "@/lib/apply/actions";
 import { setGoneFromList, updateRememberedJob } from "@/lib/jobs-list-memory";
+import JobSiteLink from "@/components/desktop/JobSiteLink";
 import { jobFormUrl } from "@/lib/apply/job-link";
 import { siteName, siteOfSource } from "@/lib/scraper/sources/registry";
 import { postedOn } from "@/lib/job-format";
@@ -490,14 +491,12 @@ export default function JobDetailView({
   );
 
   const openPost = (
-    <a
+    <JobSiteLink
       href={jobLink}
-      target="_blank"
-      rel="noopener noreferrer"
       className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
     >
       Open job post <ExternalLink className="size-3.5" />
-    </a>
+    </JobSiteLink>
   );
 
   const applySteps = (

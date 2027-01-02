@@ -13,12 +13,15 @@ import {
   HardDrive,
   FlaskConical,
   Smartphone,
+  Send,
   type LucideIcon,
 } from "lucide-react";
+import { useJobSitesInside } from "@/lib/desktop/job-sites";
 
 export type SettingsTabId =
   | "plan"
   | "answers"
+  | "applying"
   | "ai"
   | "schedule"
   | "logs"
@@ -39,6 +42,8 @@ export function resolveSettingsTab(raw: string | null | undefined): SettingsTabI
       return "plan";
     case "answers":
       return "answers";
+    case "applying":
+      return "applying";
     case "ai":
       return "ai";
     case "schedule":
@@ -68,6 +73,8 @@ interface SidebarGroup {
     id: SettingsTabId;
     label: string;
     icon: LucideIcon;
+    /** Shown only in the desktop app. */
+    desktopOnly?: boolean;
   }[];
 }
 
@@ -77,6 +84,7 @@ const SIDEBAR_GROUPS: SidebarGroup[] = [
     items: [
       { id: "plan", label: "Search plan", icon: Target },
       { id: "answers", label: "Saved Answers", icon: BookMarked },
+      { id: "applying", label: "Applying", icon: Send, desktopOnly: true },
     ],
   },
   {
@@ -98,14 +106,17 @@ const SIDEBAR_GROUPS: SidebarGroup[] = [
   },
 ];
 
-const ALL_ITEMS = SIDEBAR_GROUPS.flatMap((g) => g.items);
-
 interface SettingsSidebarProps {
   activeTab: SettingsTabId;
   onChangeTab: (tab: SettingsTabId) => void;
 }
 
 export function SettingsSidebar({ activeTab, onChangeTab }: SettingsSidebarProps) {
+  const inDesktopApp = useJobSitesInside();
+  const groups = SIDEBAR_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => inDesktopApp || !item.desktopOnly),
+  }));
   return (
     <>
       {/* Mobile / tablet horizontal pill bar */}
@@ -113,7 +124,7 @@ export function SettingsSidebar({ activeTab, onChangeTab }: SettingsSidebarProps
         aria-label="Settings sections"
         className="flex gap-1.5 overflow-x-auto pb-2 md:hidden"
       >
-        {ALL_ITEMS.map((item) => {
+        {groups.flatMap((group) => group.items).map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
@@ -148,7 +159,7 @@ export function SettingsSidebar({ activeTab, onChangeTab }: SettingsSidebarProps
           aria-label="Settings sections"
           className="space-y-5 pb-4"
         >
-          {SIDEBAR_GROUPS.map((group) => (
+          {groups.map((group) => (
             <div key={group.label} className="space-y-1">
               <p className="px-3 pb-1 text-xs font-semibold text-subtle-foreground">
                 {group.label}

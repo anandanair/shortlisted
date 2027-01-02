@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Heart, Lightbulb, Loader2, ThumbsDown } from "lucide-react";
 import { toast } from "sonner";
+import JobSiteLink from "@/components/desktop/JobSiteLink";
 import type { Job } from "@/types";
 import MarkdownRenderer from "@/components/jobs/MarkdownRenderer";
 import PhoneHeader, { PhoneActionBar, phonePrimary, phoneSecondary, useGoBack } from "@/components/phone/PhoneHeader";
@@ -126,15 +127,13 @@ export default function PhoneJobView({
         title={job.company}
         onBack={goBack}
         action={
-          <a
+          <JobSiteLink
             href={jobLink}
-            target="_blank"
-            rel="noopener noreferrer"
             aria-label="Open job post"
             className="flex size-11 shrink-0 items-center justify-center rounded-full text-foreground active:bg-muted"
           >
             <ExternalLink className="size-5" aria-hidden />
-          </a>
+          </JobSiteLink>
         }
       />
 

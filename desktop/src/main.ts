@@ -9,6 +9,7 @@ import { DesktopScheduler } from "./scheduler";
 import { createDesktopTray } from "./tray";
 import { stopLocalDbHost } from "./dbHost";
 import { stopCloudflaredIfRunning } from "./cloudflared";
+import { JobSites, saveSignIns, saveSitesOpenedInBrowser, signOutOfJobSites, sitesOpenedInBrowser } from "./jobSites";
 import { APP_NAME, APP_USER_MODEL_ID, LEGACY_APP_NAME } from "./brand";
 import { migrateAppDataDir, migrateMetaDir } from "./migrate";
 import { createStartupTimer, type StartupTimer } from "./startupTimer";
@@ -45,6 +46,8 @@ let activeBaseUrl = "http://127.0.0.1:3000";
 let metaDir = "";
 let serverLogFd: number | null = null;
 let windowTheme: WindowTheme;
+/** The job site of each app window, by the id of the window's page. */
+const jobSites = new Map<number, JobSites>();
 let startupState: StartupState = { status: "loading" };
 /** True while a start attempt runs; Retry is ignored meanwhile. */
 let booting = false;
@@ -230,6 +233,31 @@ function isLoadingPageUrl(rawUrl: string | undefined): boolean {
   return Boolean(rawUrl && rawUrl.startsWith("file:") && rawUrl.includes("/loading/loading.html"));
 }
 
+/** Links and job sites of a window that shows the app: the main one, or one opened from it. */
+function setUpAppWindow(win: BrowserWindow) {
+  const contents = win.webContents;
+  const { id } = contents;
+  jobSites.set(id, new JobSites(win, () => metaDir));
+  win.on("closed", () => jobSites.delete(id));
+
+  // Links to other sites (news, company research, GitHub) open in the user's browser. Job sites
+  // open inside the app, through shortlisted:job-site-open.
+  contents.setWindowOpenHandler(({ url }) => {
+    if (!isLocalAppUrl(url)) {
+      shell.openExternal(url).catch(() => {});
+      return { action: "deny" };
+    }
+    return { action: "allow" };
+  });
+  contents.on("will-navigate", (event, url) => {
+    if (!isLocalAppUrl(url)) {
+      event.preventDefault();
+      shell.openExternal(url).catch(() => {});
+    }
+  });
+  contents.on("did-create-window", (child) => setUpAppWindow(child));
+}
+
 /** Opens the main window on the loading screen; boot() switches it to the app when ready. */
 function createWindow(showOnCreate: boolean): BrowserWindow {
   const assetsDir = getAssetsDir();
@@ -257,21 +285,7 @@ function createWindow(showOnCreate: boolean): BrowserWindow {
     },
   });
 
-  // Open external links (job postings, Supabase, GitHub) in user's browser
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (!isLocalAppUrl(url)) {
-      shell.openExternal(url).catch(() => {});
-      return { action: "deny" };
-    }
-    return { action: "allow" };
-  });
-
-  win.webContents.on("will-navigate", (event, url) => {
-    if (!isLocalAppUrl(url)) {
-      event.preventDefault();
-      shell.openExternal(url).catch(() => {});
-    }
-  });
+  setUpAppWindow(win);
 
   win.on("close", (event) => {
     if (isQuitting) return;
@@ -395,8 +409,11 @@ function startBackgroundServices() {
     assetsDir: getAssetsDir(),
     scheduler,
     onOpenWindow: () => showMainWindow(),
-    onOpenPhoneAccess: () => {
+    onOpenPhoneAccess: async () => {
       showMainWindow();
+      // An open job site would cover the settings. The user may want to stay on its form.
+      const site = mainWindow && !mainWindow.isDestroyed() ? jobSites.get(mainWindow.webContents.id) : undefined;
+      if (site && !(await site.close())) return;
       if (mainWindow && !mainWindow.isDestroyed() && booted) {
         mainWindow.loadURL(`${activeBaseUrl}/settings?tab=phone`).catch(() => {});
       }
@@ -462,7 +479,34 @@ function isFromLoadingPage(event: Electron.IpcMainEvent | Electron.IpcMainInvoke
   );
 }
 
+/** The job site of the window that asks, or null when the request isn't from the app itself. */
+function jobSitesFor(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): JobSites | null {
+  const frame = event.senderFrame;
+  if (!frame || frame !== event.sender.mainFrame || !isLocalAppUrl(frame.url)) return null;
+  return jobSites.get(event.sender.id) ?? null;
+}
+
+function registerJobSiteIpc() {
+  ipcMain.handle("shortlisted:job-site-open", (event, url: unknown) => jobSitesFor(event)?.open(url) ?? false);
+  ipcMain.handle("shortlisted:job-site-state", (event) => jobSitesFor(event)?.state() ?? null);
+  ipcMain.on("shortlisted:job-site-bounds", (event, bounds: unknown) => jobSitesFor(event)?.setBounds(bounds));
+  ipcMain.on("shortlisted:job-site-back", (event) => void jobSitesFor(event)?.back());
+  ipcMain.on("shortlisted:job-site-reload", (event) => jobSitesFor(event)?.reload());
+  ipcMain.on("shortlisted:job-site-close", (event) => void jobSitesFor(event)?.close());
+  ipcMain.on("shortlisted:job-site-browser", (event) => void jobSitesFor(event)?.openInBrowser());
+  ipcMain.handle("shortlisted:job-sites-in-browser", (event) =>
+    jobSitesFor(event) ? sitesOpenedInBrowser(metaDir) : []
+  );
+  ipcMain.handle("shortlisted:job-sites-reset", (event) => {
+    if (jobSitesFor(event)) saveSitesOpenedInBrowser(metaDir, []);
+  });
+  ipcMain.handle("shortlisted:job-sites-sign-out", async (event) => {
+    if (jobSitesFor(event)) await signOutOfJobSites();
+  });
+}
+
 function registerIpc() {
+  registerJobSiteIpc();
   ipcMain.handle("shortlisted:startup-state", (event) =>
     isFromLoadingPage(event) ? startupState : null
   );
@@ -591,6 +635,7 @@ if (!gotLock) {
     stopAppProcesses();
     dbHostStopped = true;
     await Promise.all([
+      saveSignIns(),
       stopLocalDbHost(app.getPath("userData")),
       stopCloudflaredIfRunning(app.getPath("userData")),
     ]);
@@ -655,6 +700,7 @@ app.on("before-quit", (event) => {
     dbHostStopped = true;
     event.preventDefault();
     Promise.all([
+      saveSignIns(),
       stopLocalDbHost(app.getPath("userData")),
       stopCloudflaredIfRunning(app.getPath("userData")),
     ]).finally(() => app.quit());

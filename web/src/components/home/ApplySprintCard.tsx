@@ -27,6 +27,7 @@ import { brokenLimits } from "@/components/jobs/LimitNotes";
 import { CAN_GET_IT, WHAT_YOU_WANT } from "@/lib/plan/labels";
 import type { Job } from "@/types";
 import { buildResumePdfFilename, classifyAtsEffort } from "@/lib/daily-sprint";
+import JobSiteLink from "@/components/desktop/JobSiteLink";
 import { jobFormUrl } from "@/lib/apply/job-link";
 import { postedAge } from "@/lib/job-format";
 import { getCompanyAvatarClass, getCompanyInitials } from "@/lib/applied-status";
@@ -460,17 +461,15 @@ export function ApplySprintCard({
 
             {/* 2. Open the application */}
             <li className="flex flex-1">
-              <a
+              <JobSiteLink
                 href={jobFormUrl(job)}
-                target="_blank"
-                rel="noopener noreferrer"
                 onClick={() => setHasOpenedExternal(true)}
                 className={stepClass(currentStep, 2)}
               >
                 <StepMark step={2} current={currentStep} />
                 Apply
                 <ExternalLink className="size-3.5 opacity-70 max-sm:hidden" />
-              </a>
+              </JobSiteLink>
             </li>
 
             {/* 3. Mark applied */}

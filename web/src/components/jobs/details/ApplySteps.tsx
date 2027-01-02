@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { ArrowRight, Check, Download, ExternalLink, FileText, Loader2, Mail, Send, Sparkles } from "lucide-react";
+import JobSiteLink from "@/components/desktop/JobSiteLink";
+import { useJobSitesInside } from "@/lib/desktop/job-sites";
 import type { Job } from "@/types";
 import { getStatusMeta, isAppliedStatus } from "@/lib/applied-status";
 import CheckedMark from "@/components/jobs/tailored/CheckedMark";
@@ -44,6 +46,7 @@ export default function ApplySteps({
   onCoverLetter,
   onMarkApplied,
 }: ApplyStepsProps) {
+  const jobSitesInside = useJobSitesInside();
   if (isAppliedStatus(job.status)) {
     const meta = getStatusMeta(job.status);
     const applied = job.application_date ? new Date(job.application_date) : null;
@@ -160,16 +163,14 @@ export default function ApplySteps({
     {
       id: "apply",
       title: "Apply on their site",
-      hint: "Opens the job post in a new tab",
+      hint: jobSitesInside ? "Opens the job post" : "Opens the job post in a new tab",
       action: (
-        <a
+        <JobSiteLink
           href={jobLink}
-          target="_blank"
-          rel="noopener noreferrer"
           className={stepButtonClass(next === "apply")}
         >
           Apply <ExternalLink className="size-3.5" />
-        </a>
+        </JobSiteLink>
       ),
     },
     {

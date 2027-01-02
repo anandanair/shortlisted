@@ -20,6 +20,7 @@ import { DemoBanner } from "@/components/demo/DemoBanner";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { AppearanceSync } from "@/components/providers/AppearanceSync";
 import { DesktopThemeReporter } from "@/components/desktop/DesktopThemeReporter";
+import { JobSiteHost } from "@/components/desktop/JobSiteHost";
 import { DEFAULT_PALETTE } from "@/lib/theme/palettes";
 import { appearanceInitScript } from "@/lib/theme/appearance";
 import { getSavedAppearance } from "@/lib/theme/appearance-server";
@@ -116,6 +117,7 @@ export default async function RootLayout({
           <PhoneTabBar />
           <Footer />
           <Toaster />
+          <JobSiteHost />
         </CoverLetterProvider>
         </PassReasonProvider>
         </DemoProvider>

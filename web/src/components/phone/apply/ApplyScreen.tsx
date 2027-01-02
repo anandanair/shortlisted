@@ -15,6 +15,7 @@ import {
   undoJobApplied,
   type ApplyProgress,
 } from "@/lib/apply/actions";
+import JobSiteLink from "@/components/desktop/JobSiteLink";
 import { jobFormUrl } from "@/lib/apply/job-link";
 import {
   clearApplyProgress,
@@ -137,16 +138,14 @@ export default function ApplyScreen({
   }
 
   const openForm = (label: string, className: string) => (
-    <a
+    <JobSiteLink
       href={jobFormUrl(job)}
-      target="_blank"
-      rel="noopener noreferrer"
       onClick={() => saveApplyProgress(job, { openedForm: true })}
       className={className}
     >
       <ExternalLink className="size-5 shrink-0" aria-hidden />
       {label}
-    </a>
+    </JobSiteLink>
   );
 
   return (
