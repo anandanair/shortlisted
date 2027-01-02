@@ -99,7 +99,7 @@ To work on the command itself, add `--trial`: it uses "Shortlisted Trial", a sep
 A site with a JSON or RSS feed needs a description, not code.
 
 1. Read its terms. Feeds only, and only when this use is allowed.
-2. Copy `web/src/lib/scraper/sources/definitions/arbeitnow.json` to `<id>.json` and change it. All fields and rules are in `definition.ts` next to that folder. The id is saved in the database, so it can never change later. A site that filters by its own fields of work gets a list with `{tag}` and `tags`, which turns the plan's tags into the site's words, like in `fresh_remote_roles.json`.
+2. Copy `web/src/lib/scraper/sources/definitions/arbeitnow.json` to `<id>.json` and change it. All fields and rules are in `definition.ts` next to that folder. The id is saved in the database, so it can never change later. A site that filters by its own fields of work gets a list with `{tag}` and `tags`, which turns the plan's tags into the site's words, like in `fresh_remote_roles.json`. When some lists come without the texts, `page` says where one job is read by its id, also like there.
 3. Add it to `definitions/index.ts` (one import, one line).
 4. `npm test` says what is wrong with it, in plain words. A country no other site covers also needs its names in `web/src/lib/plan/countries.ts`.
 5. Add a small made-up sample of the feed in `samples/` and a test like the one for Arbeitnow in `reader.test.ts`. Tests never call the real site.
