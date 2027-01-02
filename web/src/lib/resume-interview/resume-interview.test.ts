@@ -3,7 +3,7 @@ import type { InterviewTurn } from "@/lib/plan/interview/types";
 import type { Experience, Project, Resume } from "@/types";
 import { nextStep, readRequest, sourcesOf } from "./ask";
 import { withoutContact } from "./contact";
-import { applyDraft, changesEntry, isCurrent, keptText, makeDraft, openMarks } from "./draft";
+import { applyDraft, bulletChange, bulletSummary, changesEntry, isCurrent, keptText, makeDraft, openMarks, toolsForSkills, withSkills } from "./draft";
 import { EMPTY_FORM, entryBullets, entryFromForm, findEntry, identify, placeOf } from "./entry";
 import { failureMessage, NOTHING_TO_WRITE } from "./failure";
 import { isWorthKeeping, newEntryInterview, newInterview, readInterviews, stageOf, withAnswer } from "./interview";
@@ -264,6 +264,29 @@ describe("the draft next to the entry", () => {
       ],
     });
     expect(JSON.stringify(r)).toBe(before);
+  });
+
+  it("says what happens to each bullet", () => {
+    const { lines } = setup().made.draft!;
+    expect(lines.filter((l) => l.kind === "bullet").map(bulletChange)).toEqual(["same", "left-out", "changed", "new"]);
+    expect(bulletSummary(lines)).toBe("1 changed, 1 new");
+    expect(bulletSummary(lines.map((l) => ({ ...l, on: l.written === "" })))).toBe("1 removed");
+    expect(bulletSummary(lines.map((l) => ({ ...l, on: false })))).toBe("none changed");
+  });
+
+  it("adds all kept tools to the skills with one tick, also one that was left out and brought back", () => {
+    const { r, made } = setup();
+    const turn = (lines: DraftLine[], text: string, on: boolean) => lines.map((l) => (l.text === text ? { ...l, on } : l));
+    const apply = (lines: DraftLine[]) => applyDraft(r, { ...made, draft: { ...made.draft!, lines } })!;
+    const { lines } = made.draft!;
+    expect(toolsForSkills(r, lines).map((l) => l.text)).toEqual(["Epic", "SAP"]);
+    expect(toolsForSkills({ ...r, skills: ["epic"] }, lines).map((l) => l.text)).toEqual(["SAP"]);
+
+    const without = withSkills(turn(lines, "SAP", false), true);
+    expect(apply(without).skills).toEqual(["Excel", "Epic"]);
+    expect(apply(without).experience[0].technologies).toEqual(["Excel", "Epic"]);
+    expect(apply(turn(without, "SAP", true)).skills).toEqual(["Excel", "Epic", "SAP"]);
+    expect(apply(withSkills(without, false)).skills).toEqual(["Excel"]);
   });
 
   it("uses edited text, and drops what the user doesn't want", () => {
