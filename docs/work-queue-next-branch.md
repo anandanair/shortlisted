@@ -1,6 +1,6 @@
 # The work queue with a `next` branch
 
-Decided on 2026-12-31. The `next` branch (#83) is built: [WORK-QUEUE.md](WORK-QUEUE.md) and [`AGENTS.md`](../AGENTS.md) say how it works. **The rest isn't built yet.**
+Decided on 2026-12-31. The `next` branch (#83) is built: [WORK-QUEUE.md](WORK-QUEUE.md) and [`AGENTS.md`](../AGENTS.md) say how it works. So is releasing with one merge (#89): [RELEASING.md](RELEASING.md). The weekly page (#85) and the overnight install (#87) aren't built yet.
 
 ## Why
 
@@ -35,5 +35,5 @@ The unattended runs build, review and test well. Merging each pull request, tryi
 
 ## Needed from the maintainer
 
-- A `RELEASE_PLEASE_TOKEN` secret. Without it, CI doesn't run on the release pull request, and a merge made by a workflow doesn't start the release.
+- A `RELEASE_PLEASE_TOKEN` secret (added on 2027-01-02). Without it, CI doesn't run on the release pull request, and a merge made by a workflow doesn't start the release. It has to be renewed when it expires.
 - Workflow changes are made in a live session: unattended runs may not change `.github/workflows/`.
