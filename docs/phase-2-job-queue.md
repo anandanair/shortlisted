@@ -183,19 +183,35 @@ A deal-breaker that is only about the work setup isn't sent either (since 2026-1
 - **Before the first search** (step 0b): the interview asks when a kind of work can mean different jobs, such as "Solutions Engineer jobs often include sales demos. Do you want those?" Answers go into the plan's new list of work the user doesn't want. Today such answers are only in the brief.
 - **After it** (step 5b): the app counts marks per search word and kind of work, in code, without AI.
 
+**Decided 2027-01-02** for the first version: issues [#154](https://github.com/anandanair/shortlisted/issues/154) (stop a search) and [#155](https://github.com/anandanair/shortlisted/issues/155) (change the level).
+
 **What counts as a mark**
 - For: added to the list from Maybe, marked interested, saved or applied.
-- Against: passed. The existing reasons decide what it says: "Wrong role" counts against the kind of work, "Too senior" and "Too junior" against the level. Location, company, salary and "Already applied" say nothing about the kind of work. No reason counts, but only half.
+- Against a kind of work: passed with "Wrong role", or without a reason, which counts half.
+- Against a level: passed with "Too senior" or "Too junior".
+- Location, company, salary, "Already applied" and "Other" say nothing about either.
 - Not opened, and jobs the sorter put in "no", aren't marks.
+- Marks made before the feature count.
 
-**When it suggests something** (first guesses, checked in step 7)
-- Against: at least 5 marks for one search word or kind of work, at least 80% against, and nobody applied to one.
-- For: at least 5 marks, at least 80% for. It may suggest more search words of that kind, or making it a main goal.
-- One suggestion at a time. An ignored one comes back only after twice as many marks.
+**Stop a search** (first guesses for the numbers)
+- At least 5 marks for one search word or kind of work, at least 80% against, and nobody applied to one.
+- One search word is the problem: remove that word. Otherwise switch off the kind of work. Never the only one that is on.
 
-**What the user sees:** "You passed on 6 of 6 Solutions Engineer jobs. Stop searching for them?" with the jobs behind it. Accepting opens the existing before/after screen for plan changes, so every change is a version that can be undone. The main AI is called only then, to update the brief.
+**Change the level** (first guesses for the numbers)
+- "Too senior" moves one step down, "Too junior" one step up: junior, mid, senior, lead; manager moves down to lead. With several levels chosen, the highest or lowest is dropped.
+- At least 5 such passes since the plan's level last changed, at least 4 times as many as the opposite reason, and more than the jobs saved or applied to in that time.
+- No suggestion when the plan has no level or there is no further step.
 
-**First 10 jobs** (new users, after the first search): a short page like the one in step 0, with jobs from every kind of work and also some low-ranked titles. It shows no scores. It can be skipped, and the marks count like any others.
+**For both**
+- The card shows on Home, Jobs and Search plan, on computer and phone, with the jobs behind it, "See the change" and "Not now". For example: "You passed on 6 of 6 Pre-Sales jobs. Stop searching for them?"
+- One card at a time, and none while another plan change is waiting.
+- "See the change" opens the before/after screen for plan changes, so an applied change is a version that can be undone. The plan never changes by itself.
+- The main AI is called only when the change is opened, to update the brief. It gets the plan, the brief and the change, never the jobs or passes. If it fails, the user can save without that check.
+- Jobs already in Matches and Maybe stay.
+- "Not now", or undoing an applied suggestion: it returns only after twice as many marks. This is remembered in the database.
+- Demo mode shows a sample card.
+
+**Later, not decided:** suggesting more of what the user likes (more search words of a kind, or making it a main goal), blocking a company, and the first 10 jobs: a short page for new users after the first search, with jobs from every kind of work and also some low-ranked titles, no scores, skippable, whose marks count like any others.
 
 ### When the sorter can't answer
 
