@@ -17,6 +17,7 @@ import { ExecutionLogsTab } from "./ExecutionLogsTab";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { DataSettings } from "./DataSettings";
 import { DemoModeSettings } from "./DemoModeSettings";
+import { JobSitesSettings } from "./JobSitesSettings";
 import { PhoneAccessSettings } from "./PhoneAccessSettings";
 import { SavedAnswersSettings } from "./SavedAnswersSettings";
 import PlanScreen from "@/components/plan/PlanScreen";
@@ -295,6 +296,8 @@ export default function SettingsClient({
             />
           )}
 
+          {activeTab === "applying" && <JobSitesSettings />}
+
           {activeTab === "ai" && (
             <AiEngineSettings
               settings={settings}
@@ -327,7 +330,7 @@ export default function SettingsClient({
       </div>
 
       {/* Conditional Floating Save Bar */}
-      {activeTab !== "plan" && activeTab !== "logs" && activeTab !== "appearance" && activeTab !== "data" && activeTab !== "phone" && activeTab !== "demo" && (
+      {activeTab !== "plan" && activeTab !== "logs" && activeTab !== "appearance" && activeTab !== "data" && activeTab !== "phone" && activeTab !== "demo" && activeTab !== "applying" && (
         <UnsavedChangesBar
           isDirty={isDirty}
           isSaving={saving}

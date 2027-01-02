@@ -140,12 +140,12 @@ For in-depth details on database schemas, types, and component architectures, se
 ## 5. Commits & Releases
 
 - Branch from `next` and open pull requests into `next`: it holds the finished work that isn't released yet. Only the release pull request (`next` into `main`) and urgent fixes go into `main` ([`docs/WORK-QUEUE.md`](docs/WORK-QUEUE.md#the-branches)).
-- Releases go out once a week; urgent fixes any day. The path of a change, the release-day checklist and what counts as urgent are in [`docs/RELEASING.md`](docs/RELEASING.md). Never merge the release PR for the maintainer.
+- Releases go out once a week; urgent fixes any day. The path of a change, the release-day checklist and what counts as urgent are in [`docs/RELEASING.md`](docs/RELEASING.md). **Every merge into `main` releases**, so never merge a pull request into `main` for the maintainer.
 - Commit messages **must** follow Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:` …; `feat!:` or a `BREAKING CHANGE:` footer for breaking changes). They decide the next version and the release notes.
-- Every push to `main` updates a `chore(release): vX.Y.Z` PR (`.github/workflows/release-please.yml`): `feat` → minor, `fix` → patch. Only `feat`, `fix`, `perf` and `revert` appear in `CHANGELOG.md`.
-- Merging the release PR tags `vX.Y.Z` and creates the GitHub Release as a **draft**; `release-assets.yml` builds every package and publishes it only when all files are uploaded (a failed build leaves it a draft: fix and re-run *Build Release Packages* for the tag). Only then does every user's in-app updater offer it. Never bump `package.json` or edit released `CHANGELOG.md` sections by hand.
-- To add upgrade notes or migration callouts, edit `CHANGELOG.md` inside the release PR just before merging.
-- Release notes come from the notes fragments in `release-notes/next/` (see Step 4). When a release is published, CI merges them into the GitHub Release body, opens a pull request that files them as `release-notes/<version>.md`, and the in-app **What's new** page (`/whats-new`) shows them. A release with no fragments falls back to its cleaned `CHANGELOG.md` section. Preview the merged notes any time with `npx tsx web/scripts/release-notes.ts next`.
+- Every push to `main` opens a `chore(release): vX.Y.Z` PR and merges it once its checks pass (`.github/workflows/release-please.yml`): `feat` → minor, `fix` → patch. Only `feat`, `fix`, `perf` and `revert` appear in `CHANGELOG.md`.
+- That merge tags `vX.Y.Z` and creates the GitHub Release as a **draft**; `release-assets.yml` builds every package and publishes it only when all files are uploaded (a failed build leaves it a draft: fix and re-run *Build Release Packages* for the tag). Only then does every user's in-app updater offer it. Never bump `package.json` or edit released `CHANGELOG.md` sections by hand.
+- Upgrade notes go into the notes fragment, under `### Before you update`. The release PR merges by itself, so there is no moment to edit `CHANGELOG.md`.
+- Release notes come from the notes fragments in `release-notes/next/` (see Step 4). When a release is published, CI merges them into the GitHub Release body, files them as `release-notes/<version>.md` with a pull request that merges by itself, and the in-app **What's new** page (`/whats-new`) shows them. A release with no fragments falls back to its cleaned `CHANGELOG.md` section. Preview the merged notes any time with `npx tsx web/scripts/release-notes.ts next`.
 
 ---
 

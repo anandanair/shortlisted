@@ -1,5 +1,6 @@
 "use client";
 
+import JobSiteLink from "@/components/desktop/JobSiteLink";
 import { jobFormUrl } from "@/lib/apply/job-link";
 import { useState } from "react";
 import { useCoverLetter } from "@/components/cover-letter/CoverLetterProvider";
@@ -363,10 +364,10 @@ export default function ApplicationDetail({
           <Info className="size-3.5" />
           Job details
         </Link>
-        <a href={jobFormUrl(job)} target="_blank" rel="noopener noreferrer" className={linkPill}>
+        <JobSiteLink href={jobFormUrl(job)} className={linkPill}>
           <ExternalLink className="size-3.5" />
           Original posting
-        </a>
+        </JobSiteLink>
         {job.customized_resume_id && (
           <>
             <Link href={`/jobs/${job.job_id}/resumes/${job.customized_resume_id}?source=/jobs/applied`} className={linkPill}>

@@ -8,6 +8,7 @@ import { ArrowRight, CircleHelp, Inbox, Loader2, Plus, Sparkles, Star, ThumbsUp 
 import type { Job } from "@/types";
 import type { JobsTabCounts } from "@/lib/supabase/queries";
 import type { JobListSort, JobListTab } from "@/lib/jobs-list";
+import { takePassClick } from "@/lib/jobs/double-click";
 import { changeCounts, listOf } from "@/lib/jobs/lists";
 import { listKey, recallList, rememberList } from "@/lib/jobs-list-memory";
 import { useRealtimeJobs } from "@/components/providers/RealtimeJobsProvider";
@@ -267,6 +268,7 @@ export default function JobsBoard({ tab, initialJobs, total: initialTotal, tabCo
   const { move } = useMoveJob(onMoved);
 
   const quickPass = async (job: Job) => {
+    if (!takePassClick()) return;
     removeJob({ ...job, is_interested: false });
     markJobMutated(job.job_id);
     try {

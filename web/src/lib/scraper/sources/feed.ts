@@ -3,12 +3,14 @@ import { emptyResult, finishWord, storePage } from "@/lib/queue/find";
 import { parseDefinition, type ListDefinition, type SiteDefinition } from "./definition";
 import type { DefinedSiteId } from "./definitions";
 import type { ListCheck } from "./health";
-import { readList, type ListPage } from "./reader";
-import { notToday, type JobSource } from "./source";
+import { readJob, readList, type ListPage } from "./reader";
+import { notToday, openPage, type JobSource } from "./source";
 
 interface FeedList {
   list: ListDefinition;
+  /** The plan's tag, and the site's word for it. */
   tag?: string;
+  siteTag?: string;
   /** The kind of work a tag belongs to. */
   direction: string | null;
 }
@@ -21,12 +23,16 @@ function listsFor(definition: SiteDefinition, plan: SearchPlan): Map<string, Fee
   const longest = Math.max(0, ...directions.map((d) => d.remoteTags.length));
   for (const list of definition.lists) {
     let left = list.maxTags ?? 0;
+    const asked = new Set<string>();
     // Turns between kinds of work, so the limit doesn't leave the last ones out.
     for (let i = 0; i < longest; i++) {
       for (const d of directions) {
         const tag = d.remoteTags[i];
         if (!tag || lists.has(tag) || left <= 0) continue;
-        lists.set(tag, { list, tag, direction: d.id });
+        const siteTag = list.tags ? (Object.hasOwn(list.tags, tag) ? list.tags[tag] : null) : tag;
+        if (!siteTag || asked.has(siteTag)) continue;
+        asked.add(siteTag);
+        lists.set(tag, { list, tag, siteTag, direction: d.id });
         left--;
       }
     }
@@ -37,11 +43,11 @@ function listsFor(definition: SiteDefinition, plan: SearchPlan): Map<string, Fee
 /** Reads a list, and counts what it gave. */
 async function checkedList(
   definition: SiteDefinition,
-  feed: Pick<FeedList, "list" | "tag">,
+  feed: Pick<FeedList, "list" | "siteTag">,
   onPage: (page: ListPage) => Promise<boolean>
 ): Promise<{ ok: boolean; check: ListCheck }> {
   const check: ListCheck = { failure: null, items: 0, jobs: 0, bad: 0 };
-  const read = await readList(definition, feed, (page) => {
+  const read = await readList(definition, { list: feed.list, tag: feed.siteTag }, (page) => {
     check.items += page.items;
     check.jobs += page.jobs.length;
     check.bad += page.bad;
@@ -51,7 +57,7 @@ async function checkedList(
   return { ok: read.ok, check };
 }
 
-/** A job site that is described as data (definitions/). Its lists hold the text of every job. */
+/** A job site that is described as data (definitions/). Its lists hold the text of every job, or its `page` gives it. */
 export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
   const definition = parseDefinition(raw);
   if (definition.id !== id) throw new Error(`The description of "${definition.id}" is listed as "${id}".`);
@@ -79,7 +85,8 @@ export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
               postedAt: job.posted_at ?? null,
               searchWord: feed.tag ?? null,
               direction: feed.direction,
-              post: job,
+              // Without its text, the job is opened by its id when its turn comes.
+              post: definition.page && !job.description ? null : job,
             })),
             result
           )
@@ -90,8 +97,10 @@ export function feedSource(id: DefinedSiteId, raw: unknown): JobSource {
       return result;
     },
 
-    /** The text comes with the list, so there is no page to open. */
-    read: async () => ({ kind: "failed", reason: `${definition.name} sent no text` }),
+    read: async (job) =>
+      definition.page
+        ? openPage((onGone) => readJob(definition, job.listing_id, onGone))
+        : { kind: "failed", reason: `${definition.name} sent no text` }, // the text comes with the list, so there is no page to open
 
     /** The first page of its first list that isn't about one tag. */
     async test() {

@@ -137,7 +137,7 @@ describe("a job site that is new to the app", () => {
   it("is listed for an existing plan, switched off, and stays off when something else is saved", async () => {
     await activatePlan(supabase, berlin, "setup");
     const view = await getPlanView(supabase);
-    expect(on(view.plan.sources)).toEqual({ linkedin: true, remote_ok: false, arbeitnow: false, ats: false });
+    expect(on(view.plan.sources)).toEqual({ linkedin: true, remote_ok: false, arbeitnow: false, fresh_remote_roles: false, ats: false });
     const state = await getPlanState(supabase);
     expect(state.status === "active" && state.active).toMatchObject({ version: 1, plan: { sources: berlin.sources } }); // looking saved nothing
 

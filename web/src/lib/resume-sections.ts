@@ -592,10 +592,10 @@ export function computeAutoFitThemeForOnePage(theme: ResumeThemeConfig): {
     const left = next.layout.marginLeftPt ?? 36;
     const right = next.layout.marginRightPt ?? 36;
     if (top > 25.2 || bottom > 25.2 || left > 28.8 || right > 28.8) {
-      next.layout.marginTopPt = Math.max(23.4, Number((top - 7.2).toFixed(1)));
-      next.layout.marginBottomPt = Math.max(23.4, Number((bottom - 7.2).toFixed(1)));
-      next.layout.marginLeftPt = Math.max(27, Number((left - 7.2).toFixed(1)));
-      next.layout.marginRightPt = Math.max(27, Number((right - 7.2).toFixed(1)));
+      next.layout.marginTopPt = Math.min(top, Math.max(23.4, Number((top - 7.2).toFixed(1))));
+      next.layout.marginBottomPt = Math.min(bottom, Math.max(23.4, Number((bottom - 7.2).toFixed(1))));
+      next.layout.marginLeftPt = Math.min(left, Math.max(27, Number((left - 7.2).toFixed(1))));
+      next.layout.marginRightPt = Math.min(right, Math.max(27, Number((right - 7.2).toFixed(1))));
       next.layout.margins = "compact";
       changes.push("margins");
     }

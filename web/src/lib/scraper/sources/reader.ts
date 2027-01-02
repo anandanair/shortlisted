@@ -5,7 +5,7 @@ import type { ScrapedJob } from "../types";
 import { conversionOf, type JobRules, type ListDefinition, type SiteDefinition, type ValueRule } from "./definition";
 import { isBadJob } from "./health";
 
-/** Reads the lists of a site that is described as data (definition.ts). */
+/** Reads the lists and single jobs of a site that is described as data (definition.ts). */
 
 export const USER_AGENT = "Shortlisted/2.0 (Open Source Job Discovery Engine)";
 const TIMEOUT_MS = 20_000;
@@ -42,7 +42,7 @@ export const failureOf = (status: number): ListFailure =>
 
 /** Only https, and only the hosts the description names. */
 function checkUrl(url: URL, definition: SiteDefinition): void {
-  const hosts = [...definition.lists.map((list) => new URL(list.url).hostname), ...(definition.hosts ?? [])];
+  const hosts = [...[...definition.lists, ...(definition.page ? [definition.page] : [])].map(({ url }) => new URL(url).hostname), ...(definition.hosts ?? [])];
   if (url.protocol !== "https:" || url.port || !hosts.includes(url.hostname)) throw new ListError("unexpected", `It sent us to ${url.origin}`);
 }
 
@@ -83,13 +83,16 @@ type Item = (field: string) => unknown;
 const inside = (value: unknown, path: string): unknown =>
   path.split(".").reduce<unknown>((v, key) => (typeof v === "object" && v !== null && Object.hasOwn(v, key) ? (v as Record<string, unknown>)[key] : undefined), value);
 
-function jsonItems(body: string, definition: SiteDefinition): Item[] {
-  let data: unknown;
+function parseJson(body: string): unknown {
   try {
-    data = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
     throw new ListError("unexpected", "The answer isn't JSON");
   }
+}
+
+function jsonItems(body: string, definition: SiteDefinition): Item[] {
+  const data = parseJson(body);
   const items = definition.items ? inside(data, definition.items) : data;
   if (!Array.isArray(items)) throw new ListError("unexpected", "The answer has no list of jobs");
   return items.map((item) => (field) => inside(item, field));
@@ -159,7 +162,10 @@ function toJob(item: Item, definition: SiteDefinition): ScrapedJob | null {
   };
   const url = filled("url");
   const [salaryMin, salaryMax] = [number("salaryMin"), number("salaryMax")];
-  const paid = Boolean(salaryMin || salaryMax);
+  const period = text("salaryPeriod");
+  // An amount without a period counts as a month's pay elsewhere, which would be wrong for an hour's.
+  const unclear = rules.salaryPeriod !== undefined && !period;
+  const paid = !unclear && Boolean(salaryMin || salaryMax);
   return {
     job_id: `${definition.idPrefix}${id}`,
     company,
@@ -169,10 +175,10 @@ function toJob(item: Item, definition: SiteDefinition): ScrapedJob | null {
     provider: definition.id,
     description: filled("description"),
     posted_at: text("postedAt"),
-    salary_min: salaryMin,
-    salary_max: salaryMax,
+    salary_min: unclear ? null : salaryMin,
+    salary_max: unclear ? null : salaryMax,
     salary_currency: paid ? text("salaryCurrency") : null,
-    salary_period: paid ? text("salaryPeriod") : null,
+    salary_period: paid ? period : null,
     workplace_type: text("workplace") as ScrapedJob["workplace_type"],
     application_url: url && isLink(url) ? url : null,
   };
@@ -220,4 +226,23 @@ export async function readList(
     if (!(await onPage(read))) break;
   }
   return { ok: true };
+}
+
+/** Reads one job by the id it has in the queue. Null when it can't be read. */
+export async function readJob(definition: SiteDefinition, listingId: string, onGone: () => void): Promise<ScrapedJob | null> {
+  if (!definition.page || !listingId.startsWith(definition.idPrefix)) return null;
+  const { url, item } = definition.page;
+  const id = encodeURIComponent(listingId.slice(definition.idPrefix.length));
+  try {
+    const data = parseJson(await fetchText(url.replace("{id}", () => id), definition));
+    const found = (item && inside(data, item)) || data;
+    const job = toJob((field) => inside(found, field), definition);
+    if (job?.job_id !== listingId) throw new ListError("unexpected", "The answer isn't this job");
+    return job;
+  } catch (err) {
+    if (!(err instanceof ListError)) throw err;
+    if (err.failure === "not_found") onGone();
+    else console.warn(`[${definition.name}] The job "${listingId}" couldn't be read: ${err.message}`);
+    return null;
+  }
 }

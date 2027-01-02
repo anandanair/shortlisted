@@ -1,0 +1,148 @@
+{
+  "jobs": [
+    {
+      "id": "made-up-1001",
+      "title": "Product Designer",
+      "company": "Example Studio",
+      "url": "https://freshremoteroles.com/jobs/example-studio-product-designer-made-up-1001",
+      "direction": "design",
+      "worldwide": false,
+      "countries": [
+        "US",
+        "CA"
+      ],
+      "location": "United States, Canada",
+      "published_at": "2026-12-30T09:00:00Z",
+      "salary": {
+        "label": "$90k - $120k",
+        "ranges": [
+          {
+            "min": 90000,
+            "max": 120000,
+            "currency": "USD",
+            "interval": "year"
+          }
+        ]
+      },
+      "employment_type": "full_time",
+      "levels": [
+        "mid"
+      ],
+      "technologies": [
+        "Figma"
+      ],
+      "description": "You design screens & flows.\n\n- Three years of product work\n- Clear writing"
+    },
+    {
+      "id": "made-up-1002",
+      "title": "Backend Engineer",
+      "company": "Sample Soft",
+      "url": "https://freshremoteroles.com/jobs/sample-soft-backend-engineer-made-up-1002",
+      "direction": "engineering",
+      "worldwide": true,
+      "countries": [],
+      "location": null,
+      "published_at": "2026-12-29T09:00:00Z",
+      "salary": null,
+      "employment_type": "full_time",
+      "levels": [
+        "senior"
+      ],
+      "technologies": [
+        "Python"
+      ],
+      "description": "You look after our booking service."
+    },
+    {
+      "id": "made-up-1003",
+      "title": "Support Agent",
+      "company": "Helpful Ltd",
+      "url": "https://freshremoteroles.com/jobs/helpful-ltd-support-agent-made-up-1003",
+      "direction": "support",
+      "worldwide": false,
+      "countries": [
+        "GB"
+      ],
+      "location": "United Kingdom",
+      "published_at": "2026-12-28T09:00:00Z",
+      "salary": {
+        "label": "£18 - £22 an hour",
+        "ranges": [
+          {
+            "min": 18,
+            "max": 22,
+            "currency": "GBP",
+            "interval": "hour"
+          }
+        ]
+      },
+      "employment_type": "part_time",
+      "levels": [],
+      "technologies": [],
+      "description": "You answer questions by chat."
+    },
+    {
+      "id": "made-up-1004",
+      "title": "Accountant",
+      "company": "Muster Books",
+      "url": "https://freshremoteroles.com/jobs/muster-books-accountant-made-up-1004",
+      "direction": "finance-legal",
+      "worldwide": false,
+      "countries": [
+        "DE"
+      ],
+      "location": "Germany",
+      "published_at": "2026-12-27T09:00:00Z",
+      "salary": {
+        "label": "from €4,000",
+        "ranges": [
+          {
+            "min": 4000,
+            "max": null,
+            "currency": "EUR",
+            "interval": "month"
+          }
+        ]
+      },
+      "employment_type": "full_time",
+      "levels": [],
+      "technologies": [],
+      "description": "Monthly accounts for small shops."
+    },
+    {
+      "id": "made-up-1005",
+      "title": "No company given",
+      "company": null,
+      "url": "https://freshremoteroles.com/jobs/no-company-made-up-1005",
+      "direction": "marketing",
+      "worldwide": true,
+      "countries": [],
+      "location": null,
+      "published_at": "2026-12-27T09:00:00Z",
+      "salary": null,
+      "employment_type": null,
+      "levels": [],
+      "technologies": [],
+      "description": "Left out."
+    },
+    {
+      "id": "made-up-1006",
+      "title": "Copywriter",
+      "company": "Paper Example",
+      "url": "https://freshremoteroles.com/jobs/paper-example-copywriter-made-up-1006",
+      "direction": "marketing",
+      "worldwide": true,
+      "countries": [],
+      "location": null,
+      "published_at": "2026-12-27T09:00:00Z",
+      "salary": {
+        "label": "Competitive",
+        "ranges": []
+      },
+      "employment_type": "full_time",
+      "levels": [],
+      "technologies": [],
+      "description": "You write short texts for shops."
+    }
+  ]
+}

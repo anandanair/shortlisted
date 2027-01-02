@@ -1,11 +1,19 @@
 name: Release PR
 
-# After every push to main, opens or updates a "chore(release): vX.Y.Z" PR that
-# bumps package.json and prepends CHANGELOG.md from Conventional Commits
-# (feat -> minor, fix -> patch, "!" / BREAKING CHANGE -> major).
-# Merging that PR tags vX.Y.Z and creates the GitHub Release as a draft;
-# release-assets.yml builds and uploads every package, then publishes it, and
-# only then does the in-app updater (scripts/updater.mjs) offer it to users.
+# Every push to main releases what is new in it, without another click:
+#
+# 1. The push: opens or updates a "chore(release): vX.Y.Z" PR that bumps package.json and
+#    prepends CHANGELOG.md from Conventional Commits (feat -> minor, fix -> patch,
+#    "!" / BREAKING CHANGE -> major), and merges it once its checks pass.
+# 2. That merge starts this again: it tags vX.Y.Z and creates the GitHub Release as a draft.
+#    release-assets.yml builds and uploads every package, then publishes it, and only then does
+#    the in-app updater (scripts/updater.mjs) offer it to users. Meanwhile a second PR files
+#    the release notes and is merged the same way.
+# 3. That merge starts this once more: nothing is left to release, so main goes back into next.
+#
+# A push without feat, fix, perf or revert goes straight to step 3.
+# RELEASE_PLEASE_TOKEN is the maintainer's token. With GITHUB_TOKEN, neither the checks on these
+# PRs nor the next step would start. If something fails, retry-release.yml tells the maintainer.
 
 on:
   push:
@@ -29,14 +37,27 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
     steps:
-      - uses: googleapis/release-please-action@v4
+      # Two steps, for two tokens. A tag made with the maintainer's token would also start
+      # release.yml, and everything would be built twice.
+      - name: Create the release if its PR was just merged
+        uses: googleapis/release-please-action@v4
         id: release
         with:
-          # Optional PAT (repo scope) so CI runs on the release PR; falls back to GITHUB_TOKEN.
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+
+      - name: Open or update the release PR
+        uses: googleapis/release-please-action@v4
+        with:
+          # The maintainer's token, so that CI runs on the PR.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          skip-github-release: true
 
       # Hide the new release until its files exist: update checks, the desktop updater and
       # the download links in the notes would otherwise offer a version whose installers are
@@ -45,7 +66,7 @@ jobs:
       - name: Keep the release as a draft until its files are uploaded
         if: ${{ steps.release.outputs.release_created }}
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.release.outputs.tag_name }}
         run: gh release edit "$TAG_NAME" --draft=true --repo "$GITHUB_REPOSITORY"
 
@@ -61,50 +82,16 @@ jobs:
       - name: Publish user-facing release notes
         if: ${{ steps.release.outputs.release_created }}
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.release.outputs.tag_name }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
           npx --yes tsx@4 web/scripts/release-notes.ts "$VERSION" \
-            --title-file /tmp/release-title.txt --body-file /tmp/release-notes.md --finalize
+            --title-file /tmp/release-title.txt --body-file /tmp/release-notes.md
           gh release edit "$TAG_NAME" \
             --title "$(cat /tmp/release-title.txt)" \
             --notes-file /tmp/release-notes.md
-
-      # File this release's notes fragments (release-notes/next/*.md) under
-      # release-notes/<version>.md, so the next release starts empty. main only accepts
-      # pull requests, so this opens one for the maintainer to merge.
-      # Never blocks the installers: if it fails, move the fragments by hand on a branch with
-      # `npx tsx web/scripts/release-notes.ts <version> --finalize`.
-      - name: Open a pull request that files the notes fragments
-        if: ${{ steps.release.outputs.release_created }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.release.outputs.version }}
-        run: |
-          set -euo pipefail
-          if [ -z "$(git status --porcelain release-notes)" ]; then
-            echo "No notes fragments to file."
-            exit 0
-          fi
-          BRANCH="chore/release-notes-v$VERSION"
-          TITLE="chore(release-notes): file notes for v$VERSION"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git stash push --include-untracked -- release-notes
-          git fetch origin main
-          git checkout -B "$BRANCH" origin/main
-          git stash pop
-          git add -A release-notes
-          git commit -m "$TITLE"
-          # --force: a rerun of this job replaces the branch of the first try.
-          git push --force origin "$BRANCH"
-          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
-            gh pr create --base main --head "$BRANCH" --title "$TITLE" \
-              --body "Moves the notes of v$VERSION out of \`release-notes/next/\`. Merge it before the next release, or these notes appear in that one again."
-          fi
 
   build-release-assets:
     needs: release-please
@@ -113,3 +100,131 @@ jobs:
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
     secrets: inherit
+
+  merge-release-pr:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+    outputs:
+      result: ${{ steps.merge.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Merge the release PR once its checks pass
+        id: merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MERGE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: bash scripts/merge-release-pr.sh release-please--branches--main--components--shortlisted "$GITHUB_SHA"
+
+  # Files this release's notes fragments (release-notes/next/*.md) under
+  # release-notes/<version>.md, so the next release starts empty. main only accepts pull
+  # requests, so this opens one and merges it. A job of its own, so it never blocks the
+  # installers. By hand: `npx tsx web/scripts/release-notes.ts <version> --finalize` on a branch.
+  file-notes:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+    env:
+      VERSION: ${{ needs.release-please.outputs.version }}
+      BRANCH: chore/release-notes-v${{ needs.release-please.outputs.version }}
+    steps:
+      - name: Check out the release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Open a pull request that files the notes fragments
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          if git cat-file -e "FETCH_HEAD:release-notes/$VERSION.md" 2>/dev/null; then
+            echo "The notes are already filed."
+            exit 0
+          fi
+          npx --yes tsx@4 web/scripts/release-notes.ts "$VERSION" \
+            --title-file /tmp/release-title.txt --body-file /tmp/release-notes.md --finalize
+          if [ -z "$(git status --porcelain release-notes)" ]; then
+            echo "No notes fragments to file."
+            exit 0
+          fi
+          TITLE="chore(release-notes): file notes for v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git stash push --include-untracked -- release-notes
+          git checkout -B "$BRANCH" FETCH_HEAD
+          git stash pop
+          git add -A release-notes
+          git commit -m "$TITLE"
+          # --force: a rerun of this job replaces the branch of the first try.
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number')" ]; then
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" \
+              --body "Moves the notes of v$VERSION out of \`release-notes/next/\`. Merges by itself once the checks pass."
+          fi
+
+      - name: Merge it once its checks pass
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MERGE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: bash scripts/merge-release-pr.sh "$BRANCH"
+
+  # Nothing left to release: next gets what main has and it doesn't (the version, the filed
+  # notes, an urgent fix). A clash is left to the next builder run (docs/WORK-QUEUE.md).
+  update-next:
+    needs: merge-release-pr
+    if: ${{ needs.merge-release-pr.outputs.result == 'none' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # The maintainer's token, so that CI runs on next afterwards.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Merge main into next
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$(git ls-remote origin refs/heads/next)" ]; then
+            echo "There is no next branch."
+            exit 0
+          fi
+          # A run may push to next at the same moment, so try again from its newest commit.
+          for try in 1 2 3; do
+            git fetch origin main next
+            git checkout -B next origin/next
+            if ! git merge -m "chore: bring main into next" origin/main; then
+              echo "::warning::main and next clash. The next builder run solves it."
+              exit 0
+            fi
+            # Notes that went out with the last release are filed. Merging next into main as a
+            # squash hides that from git, and they would appear in the next release again.
+            tag="$(git describe --tags --abbrev=0 --match 'v*' origin/main)"
+            git ls-tree -r "$tag" release-notes/next/ | while read -r _ _ blob file; do
+              if [ "$(git rev-parse -q --verify "HEAD:$file" || true)" = "$blob" ]; then
+                git rm -q "$file"
+              fi
+            done
+            git diff --cached --quiet || git commit -m "chore(release-notes): drop notes that are already out"
+            if git push origin next; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Couldn't push to next."
+          exit 1

@@ -234,6 +234,36 @@ it("RemoteOK: reads the newest jobs and the plan's tags, with their text", async
   ]);
 });
 
+it("FreshRemoteRoles: asks for the newest jobs and the plan's fields it knows, each once", async () => {
+  const calls: (string | null)[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    const field = new URL(url).searchParams.get("direction");
+    calls.push(field);
+    // As the real site: no texts together with a field of work.
+    if (field && new URL(url).searchParams.has("include")) return json({ error: "Descriptions are available for the full catalog only." }, 400);
+    return json({ jobs: field === "engineering" ? [{ id: "e1", title: "Web Developer", company: "A" }] : field ? [] : [{ id: "n1", title: "Cook", company: "B", description: "Cook lunch" }] });
+  });
+  const fields = (...tags: string[][]) => ({ ...plan, directions: tags.map((remoteTags, i) => ({ ...plan.directions[0], id: `d${i}`, remoteTags })) });
+  const site = JOB_SOURCES.fresh_remote_roles;
+  const due = (from: typeof plan, runs: TermRuns = new Map()) => site.due({ plan: from, runs, dayStart: 1_000, quick: false });
+  expect(due(plan)).toEqual(["newest", "medical"]); // health is the same field, and it has none for clinic
+
+  const web = fields(["react", "ux"], ["frontend", "constructor"]);
+  expect(due(web)).toEqual(["newest", "react", "ux"]);
+  expect(due(web, new Map([["newest", 2_000], ["react", 2_000]]))).toEqual(["ux"]);
+  expect(await site.find({ ...context(), plan: web }, due(web))).toMatchObject({
+    added: 2,
+    finished: ["newest", "react", "ux"],
+    unfinished: [],
+    checks: [{ failure: null }, { failure: null }, { failure: null }],
+  });
+  expect(calls).toEqual([null, "engineering", "design"]);
+  expect(await rows()).toMatchObject([
+    { listing_id: "freshremoteroles_e1", source: "fresh_remote_roles", search_words: ["react"], direction: "d0", has_text: false },
+    { listing_id: "freshremoteroles_n1", search_words: [], direction: null, has_text: true },
+  ]);
+});
+
 it("Arbeitnow: queues the newest jobs with their text, up to a page without anything new", async () => {
   const urls: string[] = [];
   vi.stubGlobal("fetch", async (url: string) => {

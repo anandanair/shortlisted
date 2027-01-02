@@ -75,5 +75,5 @@ it("finds leftover HTML, not ordinary text", () => {
 
 it("checks the sites the plan names, and leaves LinkedIn and company pages alone", () => {
   const checked = Object.values(JOB_SOURCES).filter((source) => source.test).map((source) => source.id);
-  expect(checked.sort()).toEqual(["arbeitnow", "careers_future", "remote_ok"]);
+  expect(checked.sort()).toEqual(["arbeitnow", "careers_future", "fresh_remote_roles", "remote_ok"]);
 });
