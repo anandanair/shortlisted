@@ -86,6 +86,32 @@ describe("asking", () => {
     expect(prompts[0]).toContain("Don't ask anything else");
   });
 
+  it("asks for options after a question without them", async () => {
+    const withOptions: InterviewTurn = { question: q("Who used it?", ["Nurses", "Porters"]), answer: { choices: ["Nurses"], text: "", skipped: false } };
+    const nudge = "Your last question had no options";
+    const draft = writes({ bullets: [{ text: "Kept the records.", from: [1] }] });
+    const { llm, prompts } = ai(asks("A?"), asks("B?"), asks("C?"), draft, draft);
+    await nextStep(request({ turns: [withOptions, turn("What was hard?", "")] }), llm);
+    expect(prompts[0]).toContain("1. Asked: Who used it?");
+    expect(prompts[0]).toContain("2. Asked (without options): What was hard?");
+    expect(prompts[0]).toContain(nudge);
+    expect(prompts[0]).toContain("If you ask another one"); // it may still write the draft instead
+    await nextStep(request({ turns: [turn("What was hard?", "The rota"), withOptions] }), llm);
+    expect(prompts[1]).not.toContain(nudge);
+    await nextStep(request(), llm);
+    expect(prompts[2]).not.toContain(nudge);
+    await nextStep(request({ turns: [turn("What was hard?", "The rota")] }, "draft"), llm);
+    expect(prompts[3]).not.toContain(nudge);
+    await nextStep(request({ turns: [turn("What was hard?", "The rota")], corrections: ["Shorter"] }), llm);
+    expect(prompts[4]).not.toContain(nudge);
+  });
+
+  it("tells the AI to leave the person out of the bullets", async () => {
+    const { llm, prompts } = ai(asks("A?"));
+    await nextStep(request(), llm);
+    expect(prompts[0]).toContain('never "he", "she", "they" or "them" for the person whose resume this is');
+  });
+
   it("writes the draft when the AI repeats itself or the user wants it now", async () => {
     const repeated = ai(asks("what did you do"), writes({ bullets: [{ text: "Kept records.", from: [1] }] }));
     expect(await nextStep(request({ turns: [turn("What did you do?", "")] }), repeated.llm)).toHaveProperty("draft");

@@ -264,6 +264,7 @@ function Steps({
             question={question}
             answer={sent}
             maxLength={LIMITS.answer}
+            ownWordsHint="This one needs your own words. A rough answer is fine."
             onChange={({ choices, text }) => change({ answer: { choices, text } })}
             onSubmit={submit}
           />

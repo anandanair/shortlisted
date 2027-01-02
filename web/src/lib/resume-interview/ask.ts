@@ -116,6 +116,13 @@ export function buildPrompt(input: InterviewRequest, wanted: Wanted): string {
           ? `Ask the next question ("type": "question"). Don't write a draft yet: they haven't told you anything to write it from.`
           : `Decide: ask the next question ("type": "question"), or write the draft ("type": "draft") when another answer would hardly make it better. ${turns.length} of at most ${MAX_QUESTIONS} questions were asked. Most entries need ${entry.isNew ? "4 to 8" : "3 to 7"}. Stop earlier when things are clear.`;
 
+  // Worded so that it doesn't push for another question when a draft is due.
+  const mayAsk = wanted === "ask" && corrections.length === 0;
+  const offerOptions =
+    mayAsk && turns.at(-1)?.question?.options.length === 0
+      ? " Your last question had no options. If you ask another one, make it something you can offer options for, unless nothing like that is left to ask."
+      : "";
+
   const weakSpots = entry.isNew
     ? "Nothing is written down yet. Find out what the work was, what their own part was, how they did it and what came of it. Ask about the one that matters most first."
     : "They didn't say what to change. Find the weak spots yourself: vague bullets, duties without a result, missing scale, an unclear part of their own. Ask about the one that matters most first.";
@@ -131,7 +138,7 @@ Private notes: ${entry.notes || "(none)"}
 --- END ---
 ${section("WHAT THEY WANT", goal)}${section("BACKGROUND MATERIAL THEY PASTED", material)}
 --- THE INTERVIEW SO FAR ---
-${turns.map((t, i) => `${i + 1}. Asked: ${t.question?.text ?? ""}\n   Answer: ${answerText(t)}`).join("\n") || "(nothing yet)"}
+${turns.map((t, i) => `${i + 1}. Asked${t.question?.options.length === 0 ? " (without options)" : ""}: ${t.question?.text ?? ""}\n   Answer: ${answerText(t)}`).join("\n") || "(nothing yet)"}
 --- END ---
 ${section("OTHER BULLETS ON THEIR RESUME (only for how they are written, never for facts)", style.map((s) => `- ${s}`).join("\n"))}${section(
     "YOUR LAST DRAFT",
@@ -147,21 +154,21 @@ HOW TO ASK
 A QUESTION
 - "reaction": one short, plain sentence of at most 20 words that shows you understood their latest answer. Don't praise, thank or judge. Use "" for the first question.
 - "text": one short, friendly question in everyday words.
-- "options": 2 to 5 short, clearly different answers where they help, each saying the fact itself, for example "Yes, with Docker" and not only "Yes". Use an empty list when only they can know the answer. Don't add "Something else" or "I don't know": the screen has those.
+- "options": 2 to 5 short, clearly different answers whenever you can make sensible guesses from what you know, each saying the fact itself, for example "Yes, with Docker" and not only "Yes". Use an empty list only when you would have to make the answers up, such as why something was hard for them. Avoid two questions without options in a row, above all after a skipped one. Don't add "Something else" or "I don't know": the screen has those.
 - "multiple": true when more than one can be true at once.
 - "help": one short sentence when it helps to know why you ask. Otherwise "".
 
 THE DRAFT
 - Use only what the ${thing}, the pasted material and their answers say. Never add or enlarge a number, tool, duty, result, team size or role, and keep words that limit a claim, such as "helped" or "trial". When something isn't known, leave it out.
 - "bullets": the full new list of bullets, in the best order. "from" holds the numbers of the bullets above that it replaces, or is empty for a new one. Repeat a bullet that is already good word for word, with its number. Never leave a fact out: merge bullets instead, and only drop one when they ask for it.
-- A bullet is one plain sentence that says what they did, how, and what came of it, when that is known. No "I".
+- A bullet is one plain sentence that says what they did, how, and what came of it, when that is known. No "I", and never "he", "she", "they" or "them" for the person whose resume this is: leave them out, as in "tracks who owes what" and not "tracks who owes them".
 - Follow the way their resume is written: tense, length, full stops and language.
 - Write like a person. Use everyday verbs such as built, ran, fixed, led and cut. Don't use: spearheaded, leveraged, utilized, orchestrated, robust, seamless, cutting-edge, comprehensive, dynamic, passionate, "resulting in", "ensuring", or a list of three where one would do. No dashes in the middle of a sentence.
 - "tools": tools, systems and methods they used in this ${thing} that aren't listed above, by their usual name. Only ones they or the material name.
 - "notes": useful facts that don't fit a bullet and aren't in the private notes yet, such as background, choices made, problems, or numbers behind a claim. One fact per line. They are never shown on the resume, but help to tailor it later.
 
 NOW
-${now}
+${now}${offerOptions}
 Fill the part you don't use with empty values. Return only JSON.`;
 }
 
