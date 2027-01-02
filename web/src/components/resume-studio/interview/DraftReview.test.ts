@@ -26,6 +26,24 @@ describe("the draft on screen", () => {
     expect(page).toContain('aria-label="Leave out bullet 2"');
   });
 
+  it("keeps a bullet that is left out on the screen, struck through, with a way back", () => {
+    const page = html([line("b0", "bullet", "Trained clerks.", { on: false })]);
+    expect(page).toMatch(/line-through[^>]*>.*Trained clerks\./);
+    expect(page).toContain('aria-label="Bring back bullet 1"');
+    expect(page).not.toContain('aria-label="Edit bullet 1"');
+  });
+
+  it("goes back to the old bullet, which is then no longer struck through", () => {
+    const page = html([line("b0", "bullet", "Kept records for two wards.", { old: ["Kept records."], on: false })]);
+    expect(page).not.toMatch(/line-through[^>]*>Kept records\.</);
+    expect(page).toMatch(/line-through[^>]*>Kept records for two wards\./);
+    expect(page).toContain("Use the new text");
+  });
+
+  it("shows no button for a tool whose name was emptied in an older draft", () => {
+    expect(html([line("t0", "tool", " ")])).not.toContain("aria-pressed");
+  });
+
   it("opens the notes only when one needs checking", () => {
     const note = line("n0", "note", "Trained 6 people.");
     expect(html([note])).not.toMatch(/<details[^>]* open/);

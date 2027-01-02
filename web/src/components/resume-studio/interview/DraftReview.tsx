@@ -168,7 +168,8 @@ export function DraftReview({
   const toolsTitle = useId();
   const change = (line: DraftLine) => onChange(lines.map((l) => (l.id === line.id ? line : l)));
   const bullets = lines.filter((l) => l.kind === "bullet").map((line, i) => ({ line, name: `bullet ${i + 1}` }));
-  const tools = lines.filter((l) => l.kind === "tool");
+  // A draft kept from when a tool's name could be edited may have an empty one.
+  const tools = lines.filter((l) => l.kind === "tool" && l.text.trim());
   const notes = lines.filter((l) => l.kind === "note");
   const same = bullets.filter((b) => bulletChange(b.line) === "same");
   const shown = bullets.filter((b) => bulletChange(b.line) !== "same");
