@@ -49,8 +49,7 @@ From a phone or a computer, in any Claude session on this repo:
 
 1. Open the pull request from `next` into `main`. It lists the changes, the version, the release notes and what is left to try.
 2. To try it first: `git fetch`, `git switch --detach origin/next`, then `npm run test-build`. `npm run test-build:undo` puts the official version back.
-3. Merge it with **Create a merge commit**, not squash, so the version comes out right. This closes the issues.
-4. Merge the release pull request and then the notes one, as in [RELEASING.md](RELEASING.md).
+3. Merge it with **Create a merge commit**, not squash, so the version comes out right. This closes the issues and releases: the rest happens by itself ([RELEASING.md](RELEASING.md#what-happens-after-the-merge)).
 
 ---
 
@@ -182,7 +181,7 @@ A builder's job, when one of these is true:
 
 - **`next` doesn't exist:** make it from `main`.
 - **CI failed on its newest commit:** fix it, or take out the change that broke it.
-- **`main` has commits that `next` doesn't** (an urgent fix, a release): merge `main` into `next`, run the four checks and push. `gh api repos/anandanair/shortlisted/compare/next...main` shows it as `ahead_by` above 0.
+- **`main` has commits that `next` doesn't** (an urgent fix, a release): the release workflow normally does this by itself after a release, so first check that none is running. Otherwise merge `main` into `next`, run the four checks and push. Delete notes in `release-notes/next/` that are already in the released version's file. `gh api repos/anandanair/shortlisted/compare/next...main` shows it as `ahead_by` above 0.
 
 **Taking a change out:** revert its commit on `next`, run the four checks, push, and set its issue to what the maintainer said, `ready` if nothing. To bring it back later, revert the revert on the new branch first. Note both in the issue.
 
