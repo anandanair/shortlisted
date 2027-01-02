@@ -170,6 +170,22 @@ describe("placeOptions", () => {
     expect(options("America")).toEqual({ completions: ["United States"], typed: null, mentioned: [] });
   });
 
+  // The app lists the saved places by name, so Delhi comes before India.
+  const byName = [...PRESET_GEO_LOCATIONS].sort((a, b) => a.name.localeCompare(b.name));
+
+  it.each(["India", "india", "Remote, India", "in", "Ind"])("offers India before its cities for %s", (place) => {
+    expect(options(place, byName).completions).toEqual(["India", "Delhi", "Greater Bengaluru Area", "Mumbai Metropolitan Region"]);
+  });
+
+  it("offers the place that fits the text best first", () => {
+    expect(options("Malaysia", byName).completions).toEqual(["Malaysia", "Kuala Lumpur", "Selangor"]);
+    expect(options("Delhi", byName).completions).toEqual(["Delhi"]);
+    expect(options("united", byName).completions).toEqual(["Dubai / United Arab Emirates", "United Kingdom", "United States"]);
+    // The user's own London, not the country that also goes by that name.
+    const own = [...byName, { name: "London", country: "London", geo_id: "123" }];
+    expect(options("London", own).completions).toEqual(["London", "United Kingdom"]);
+  });
+
   it("finds the user's own places", () => {
     const own = [...PRESET_GEO_LOCATIONS, { name: "Lisbon", country: "Lisbon", geo_id: "123" }];
     expect(options("lis", own).completions).toEqual(["Lisbon"]);

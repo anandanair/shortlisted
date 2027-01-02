@@ -342,7 +342,7 @@ export function resolveGeoLocation(
 
 /** What the place picker offers for a typed text. `typed` is the text itself, when it isn't a place in the list. */
 export interface PlaceOptions {
-  /** Places with a word that starts with the text, as when half of a name is typed. */
+  /** Places with a word that starts with the text, as when half of a name is typed. Best first: India before Delhi for "India". */
   completions: GeoLocationItem[];
   typed: string | null;
   /** Places the text mentions, such as the United Kingdom for "London, Ontario". */
@@ -362,7 +362,16 @@ export function placeOptions(locations: GeoLocationItem[], text: string): PlaceO
   if (!query) return { completions: typed ? [] : locations, typed: typed || null, mentioned: [] };
 
   const namesOf = (l: GeoLocationItem) => [l.name, l.country, ...(l.aliases ?? [])].map(normalizeLocationText);
-  const completions = locations.filter((l) => namesOf(l).some((name) => ` ${name}`.includes(` ${query}`)));
+  const startsWord = (name: string) => ` ${name}`.includes(` ${query}`);
+  /** 0 is best: the whole name, a whole alias, part of the name, part of an alias, only the country. */
+  const rank = (l: GeoLocationItem) => {
+    const name = normalizeLocationText(l.name);
+    const aliases = (l.aliases ?? []).map(normalizeLocationText);
+    const fits = [name === query, aliases.includes(query), startsWord(name), aliases.some(startsWord)].indexOf(true);
+    return fits === -1 ? 4 : fits;
+  };
+  // Places that fit equally well keep their order.
+  const completions = locations.filter((l) => namesOf(l).some(startsWord)).sort((a, b) => rank(a) - rank(b));
   const mentionable = withoutRegions(normalizeLocationText(whole));
   const mentioned = locations.filter(
     (l) => !completions.includes(l) && namesOf(l).some((name) => name.length >= 4 && containsWholePhrase(mentionable, name))
