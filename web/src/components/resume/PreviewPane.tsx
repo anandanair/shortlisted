@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { AlertTriangle, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import type { Resume, ResumeThemeConfig } from "@/types";
 import { getPageDimensionsPx } from "@/lib/resume-preview";
-import { computeAutoFitThemeForOnePage } from "@/lib/resume-sections";
+import { fitThemeToOnePage } from "@/lib/resume-fit";
 import ResumePreviewCanvas from "./ResumePreviewCanvas";
 
 interface PreviewPaneProps {
@@ -22,6 +22,18 @@ interface PreviewPaneProps {
   /** Replace the live preview body; receives the fitted scale. */
   renderBody?: (scale: number) => ReactNode;
   className?: string;
+}
+
+/** How many pages the real PDF has with this design. */
+async function countPdfPages(resume: Resume, theme: ResumeThemeConfig): Promise<number> {
+  const res = await fetch("/api/generate-resume", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ resumeData: resume, styleConfig: theme }),
+  });
+  const pages = Number(res.headers.get("X-Page-Count"));
+  if (!res.ok || !pages) throw new Error(`Failed to make the PDF (HTTP ${res.status})`);
+  return pages;
 }
 
 /**
@@ -44,6 +56,8 @@ export default function PreviewPane({
   const [pageCount, setPageCount] = useState(1);
   const [isSyncing, setIsSyncing] = useState(false);
   const [unprintable, setUnprintable] = useState("");
+  const [isFitting, setIsFitting] = useState(false);
+  const latestRef = useRef({ resume, theme });
   const viewportRef = useRef<HTMLDivElement>(null);
   const scale = Number((fitScale * zoom).toFixed(3));
 
@@ -66,13 +80,30 @@ export default function PreviewPane({
 
   const tooLong = targetPages !== undefined && pageCount > targetPages;
 
-  const fitOnePage = () => {
-    const res = computeAutoFitThemeForOnePage(theme);
-    if (res.changed) {
-      onThemeChange(res.nextTheme);
-      toast.success("Tightened the layout to fit one page", { description: res.summary });
-    } else {
-      toast.error(res.summary);
+  useEffect(() => {
+    latestRef.current = { resume, theme };
+  }, [resume, theme]);
+
+  const fitOnePage = async () => {
+    setIsFitting(true);
+    try {
+      const fitted = await fitThemeToOnePage(theme, (next) => countPdfPages(resume, next));
+      // An edit made meanwhile must not be overwritten, and the page count may be different now.
+      if (latestRef.current.resume !== resume || latestRef.current.theme !== theme) {
+        toast.info("The resume changed meanwhile. Press Fit to 1 page again.");
+      } else if (fitted) {
+        onThemeChange(fitted);
+        toast.success("Fitted to one page", { description: "Text, margins and spacing are smaller." });
+      } else {
+        toast.error("Couldn't fit it on one page", {
+          description: "The design is unchanged. Shorten or hide something, then try again.",
+        });
+      }
+    } catch (err) {
+      console.error("Fit to 1 page failed:", err);
+      toast.error("Couldn't make the PDF. Try again.");
+    } finally {
+      setIsFitting(false);
     }
   };
 
@@ -99,11 +130,12 @@ export default function PreviewPane({
             {pageCount} {pageCount === 1 ? "page" : "pages"}
             {tooLong && <span className="hidden sm:inline">· aim for {targetPages}</span>}
           </span>
-          {pageCount > 1 && (
+          {pageCount > 1 && !renderBody && (
             <button
               type="button"
               onClick={fitOnePage}
-              className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground-secondary transition-colors hover:bg-surface-raised cursor-pointer"
+              disabled={isFitting}
+              className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground-secondary transition-colors hover:bg-surface-raised disabled:opacity-50 cursor-pointer"
               title="Tighten margins, spacing and font size to help fit on one page"
             >
               <Minimize2 className="size-3" />
