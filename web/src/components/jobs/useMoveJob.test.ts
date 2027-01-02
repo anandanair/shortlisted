@@ -9,7 +9,7 @@ vi.mock("@/components/providers/RealtimeJobsProvider", () => ({ useRealtimeJobs:
 vi.mock("@/lib/jobs-list-memory", () => ({ updateRememberedJob: vi.fn() }));
 vi.mock("@/lib/jobs/maybe", () => ({ moveJob }));
 
-import { useMoveJob } from "./useMoveJob";
+import { afterMove, useMoveJob } from "./useMoveJob";
 
 const job = (id: string) => ({ job_id: id, job_state: "maybe" }) as unknown as Job;
 
@@ -88,5 +88,39 @@ describe("useMoveJob", () => {
 
     await move(job("a"), "list");
     expect(success).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the next action on the job wait until it has arrived on its new list", async () => {
+    const order: string[] = [];
+    const move = renderMove(() => order.push("arrived"));
+    const moving = move(job("a"), "list");
+    const next = afterMove(job("a")).then((now) => {
+      order.push("next");
+      return now;
+    });
+    await moving;
+
+    expect(await next).toMatchObject({ job_id: "a", job_state: "new" });
+    expect(order).toEqual(["arrived", "next"]);
+  });
+
+  it("lets only one action wait for the same job", async () => {
+    const move = renderMove(vi.fn());
+    const moving = move(job("a"), "list");
+    const [first, second] = await Promise.all([afterMove(job("a")), afterMove(job("a"))]);
+    await moving;
+
+    expect(first).toMatchObject({ job_state: "new" });
+    expect(second).toBeNull();
+  });
+
+  it("goes on with the job as it was when the move failed, or when there was none", async () => {
+    const move = renderMove(vi.fn());
+    moveJob.mockRejectedValueOnce(new Error("Offline"));
+    const moving = move(job("a"), "list");
+    expect(await afterMove(job("a"))).toEqual(job("a"));
+    await moving;
+
+    expect(await afterMove(job("b"))).toEqual(job("b"));
   });
 });

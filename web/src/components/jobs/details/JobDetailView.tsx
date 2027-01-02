@@ -31,7 +31,7 @@ import { useCoverLetter, useHasCoverLetter } from "@/components/cover-letter/Cov
 import ApplySteps from "./ApplySteps";
 import MatchCard from "./MatchCard";
 import MoveCard from "../MoveCard";
-import { useMoveJob } from "../useMoveJob";
+import { afterMove, useMoveJob } from "../useMoveJob";
 import { isMaybe } from "@/lib/jobs/maybe";
 import { listOf } from "@/lib/jobs/lists";
 import { useExplanation } from "./useExplanation";
@@ -293,6 +293,12 @@ export default function JobDetailView({
 
   const handleSetInterest = async (newInterestValue: boolean | null) => {
     setIsUpdatingInterest(true);
+    const current = await afterMove(job);
+    if (current) await saveInterest(current, newInterestValue);
+    setIsUpdatingInterest(false);
+  };
+
+  const saveInterest = async (job: Job, newInterestValue: boolean | null) => {
     markJobMutated(job.job_id);
     let finalInterestValue: boolean | null;
     if (job.is_interested === newInterestValue) {
@@ -346,7 +352,7 @@ export default function JobDetailView({
               });
               if (res.ok) {
                 setGoneFromList(job.job_id, false);
-                onRestored?.({ ...job });
+                onRestored?.({ ...job, ...((await res.json()) as Job) });
               }
               else toast.error("Couldn't undo");
             },
@@ -369,8 +375,6 @@ export default function JobDetailView({
       console.error("Error setting job interest:", error);
       const message = error instanceof Error ? error.message : "An unknown error occurred.";
       toast.error(message);
-    } finally {
-      setIsUpdatingInterest(false);
     }
   };
 

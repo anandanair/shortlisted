@@ -18,7 +18,7 @@ import { JobImportModal } from "../JobImportModal";
 import JobDetailView from "../details/JobDetailView";
 import JobRow from "./JobRow";
 import { useResumeStages } from "./useResumeStages";
-import { useMoveJob } from "@/components/jobs/useMoveJob";
+import { afterMove, useMoveJob } from "@/components/jobs/useMoveJob";
 import { useTellUsWhy } from "@/components/jobs/pass/PassReasonDialog";
 import FindJobsButton from "@/components/phone/FindJobsButton";
 import ReportButton from "@/components/queue/ReportButton";
@@ -266,7 +266,9 @@ export default function JobsBoard({ tab, initialJobs, total: initialTotal, tabCo
   );
   const { move } = useMoveJob(onMoved);
 
-  const quickPass = async (job: Job) => {
+  const quickPass = async (shown: Job) => {
+    const job = await afterMove(shown);
+    if (!job) return;
     removeJob({ ...job, is_interested: false });
     markJobMutated(job.job_id);
     try {
@@ -276,6 +278,8 @@ export default function JobsBoard({ tab, initialJobs, total: initialTotal, tabCo
         body: JSON.stringify({ is_interested: false }),
       });
       if (!res.ok) throw new Error();
+      // Another list opened while the job was still on its way there.
+      if (!mounted.current) router.refresh();
       toast.success("Hidden from your list", {
         action: {
           label: "Undo",
@@ -286,7 +290,7 @@ export default function JobsBoard({ tab, initialJobs, total: initialTotal, tabCo
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ is_interested: job.is_interested ?? null }),
             });
-            if (undo.ok) onMoved(job);
+            if (undo.ok) onMoved({ ...job, ...((await undo.json()) as Job) });
             else toast.error("Couldn't undo");
           },
         },
@@ -294,7 +298,7 @@ export default function JobsBoard({ tab, initialJobs, total: initialTotal, tabCo
         duration: 8000,
       });
     } catch {
-      restoreJob(job);
+      onMoved(job);
       toast.error("Couldn't hide that job");
     }
   };
@@ -502,7 +506,7 @@ export default function JobsBoard({ tab, initialJobs, total: initialTotal, tabCo
               variant="pane"
               onJobChange={updateJob}
               onApplied={removeJob}
-              onPassed={removeJob}
+              onPassed={onMoved}
               onMoved={onMoved}
               onRestored={onMoved}
             />
