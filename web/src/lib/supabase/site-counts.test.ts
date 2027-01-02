@@ -15,5 +15,5 @@ it("counts the active jobs of sites the database function doesn't know", async (
   await db.exec(`INSERT INTO jobs (job_id, company, job_title, provider, is_active, job_state) VALUES
     ('arbeitnow_1', 'A', 'Nurse', 'arbeitnow', true, 'new'), ('arbeitnow_2', 'B', 'Cook', 'arbeitnow', true, 'new'),
     ('arbeitnow_3', 'C', 'Baker', 'arbeitnow', false, 'new'), ('arbeitnow_4', 'D', 'Driver', 'arbeitnow', true, 'expired'), ('1', 'E', 'Clerk', 'linkedin', true, 'new')`);
-  expect(await countOtherSites(supabase)).toEqual({ arbeitnow: 2 });
+  expect(await countOtherSites(supabase)).toEqual({ arbeitnow: 2, fresh_remote_roles: 0 });
 });
