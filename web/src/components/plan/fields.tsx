@@ -112,6 +112,7 @@ export function ListField({
       <FieldLabel htmlFor={id} hint={hint}>
         {label}
       </FieldLabel>
+      {/* wrap-anywhere, not break-words: that one still lets a long word widen the grid around the list. */}
       {items.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {items.map((item, index) => (
@@ -122,12 +123,12 @@ export function ListField({
                   onClick={() => onMakeFirst(item)}
                   title="Search this one first"
                   aria-label={`${item}. Search this one first`}
-                  className="min-w-0 break-words py-1 text-left hover:underline cursor-pointer"
+                  className="min-w-0 wrap-anywhere py-1 text-left hover:underline cursor-pointer"
                 >
                   {item}
                 </button>
               ) : (
-                <span className={`min-w-0 break-words py-1 ${onMakeFirst ? "font-semibold" : ""}`}>{item}</span>
+                <span className={`min-w-0 wrap-anywhere py-1 ${onMakeFirst ? "font-semibold" : ""}`}>{item}</span>
               )}
               <button
                 type="button"
