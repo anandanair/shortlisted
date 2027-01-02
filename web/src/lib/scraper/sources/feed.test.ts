@@ -45,7 +45,7 @@ it("RemoteOK: a job without a date stays on the list, without a date", async () 
 
 it("FreshRemoteRoles gives its jobs with their text, place, link and pay", async () => {
   const jobs = await read(DEFINITIONS.fresh_remote_roles, file("samples/fresh-remote-roles.json"));
-  expect(jobs).toHaveLength(4); // the one without a company is left out
+  expect(jobs).toHaveLength(5); // the one without a company is left out
   expect(jobs[0]).toEqual({
     job_id: "freshremoteroles_made-up-1001",
     company: "Example Studio",
@@ -63,7 +63,9 @@ it("FreshRemoteRoles gives its jobs with their text, place, link and pay", async
     application_url: "https://freshremoteroles.com/jobs/example-studio-product-designer-made-up-1001",
   });
   expect(jobs[1]).toMatchObject({ location: null, salary_min: null, salary_max: null, salary_currency: null, salary_period: null });
-  // Pay by the hour would look like a month's pay. A label alone gives no amount.
+  // Pay by the hour would look like a month's pay.
   expect(jobs[2]).toMatchObject({ job_title: "Support Agent", salary_min: null, salary_max: null, salary_currency: null, salary_period: null });
   expect(jobs[3]).toMatchObject({ job_title: "Accountant", salary_min: 4000, salary_max: null, salary_currency: "EUR", salary_period: "month" });
+  // A label alone gives no amount.
+  expect(jobs[4]).toMatchObject({ job_title: "Copywriter", salary_min: null, salary_max: null, salary_currency: null, salary_period: null });
 });

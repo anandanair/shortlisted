@@ -124,6 +124,25 @@
       "levels": [],
       "technologies": [],
       "description": "Left out."
+    },
+    {
+      "id": "made-up-1006",
+      "title": "Copywriter",
+      "company": "Paper Example",
+      "url": "https://freshremoteroles.com/jobs/paper-example-copywriter-made-up-1006",
+      "direction": "marketing",
+      "worldwide": true,
+      "countries": [],
+      "location": null,
+      "published_at": "2026-12-27T09:00:00Z",
+      "salary": {
+        "label": "Competitive",
+        "ranges": []
+      },
+      "employment_type": "full_time",
+      "levels": [],
+      "technologies": [],
+      "description": "You write short texts for shops."
     }
   ]
 }
