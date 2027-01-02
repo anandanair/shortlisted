@@ -34,6 +34,22 @@ describe("fitThemeToOnePage", () => {
     expect(await fitThemeToOnePage(DEFAULT_THEME_CONFIG, pagesOf(long))).toBeNull();
   });
 
+  it("never widens a margin that is already narrow", async () => {
+    const theme: ResumeThemeConfig = {
+      ...DEFAULT_THEME_CONFIG,
+      layout: { ...DEFAULT_THEME_CONFIG.layout, marginTopPt: 21.6, marginBottomPt: 21.6, marginLeftPt: 21.6, marginRightPt: 60 },
+    };
+    const tried: ResumeThemeConfig[] = [];
+    await fitThemeToOnePage(theme, async (next) => {
+      tried.push(next);
+      return 2;
+    });
+    for (const next of tried) {
+      expect(normalizeThemeConfig(next).margins).toMatchObject({ top: 21.6, bottom: 21.6, left: 21.6 });
+    }
+    expect(normalizeThemeConfig(tried.at(-1)!).margins.right).toBe(27);
+  });
+
   it("stops at the first design that fits", async () => {
     const tried: ResumeThemeConfig[] = [];
     const fitted = await fitThemeToOnePage(DEFAULT_THEME_CONFIG, async (theme) => {
