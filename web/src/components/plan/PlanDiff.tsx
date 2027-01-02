@@ -65,7 +65,7 @@ function Chip({ kind, children }: { kind: keyof typeof CHIPS; children: ReactNod
     <li className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${className}`}>
       {kind === "added" && <Plus className="size-3 shrink-0" aria-hidden />}
       {label && <span className="sr-only">{label}</span>}
-      <span className="min-w-0 break-words">{children}</span>
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </li>
   );
 }
@@ -76,7 +76,7 @@ function DirectionCard({ change: { kind, direction: d, was, addedTerms, removedT
   if (kind === "removed") {
     return (
       <li className="rounded-xl border border-dashed border-border-strong p-4">
-        <p className="break-words text-sm font-semibold text-muted-foreground line-through">{d.name}</p>
+        <p className="wrap-anywhere text-sm font-semibold text-muted-foreground line-through">{d.name}</p>
         <p className="mt-1 text-sm text-muted-foreground">No longer searched</p>
       </li>
     );
@@ -91,7 +91,7 @@ function DirectionCard({ change: { kind, direction: d, was, addedTerms, removedT
     <li className={`space-y-3 rounded-xl border p-4 ${d.enabled ? "border-border" : "border-dashed border-border-strong"}`}>
       <div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="min-w-0 break-words text-base font-bold text-foreground">{d.name}</p>
+          <p className="min-w-0 wrap-anywhere text-base font-bold text-foreground">{d.name}</p>
           {!was && <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success-soft-foreground">New</span>}
           <span
             className={`ml-auto rounded-full px-2.5 py-0.5 text-xs font-semibold first-letter:uppercase ${
@@ -101,7 +101,7 @@ function DirectionCard({ change: { kind, direction: d, was, addedTerms, removedT
             {goalText(d.priority)}
           </span>
         </div>
-        {notes.length > 0 && <p className="mt-1 text-sm text-muted-foreground">{notes.join(" ")}</p>}
+        {notes.length > 0 && <p className="mt-1 wrap-anywhere text-sm text-muted-foreground">{notes.join(" ")}</p>}
       </div>
       {(d.terms.length > 0 || removedTerms.length > 0) && (
         <ul className={chipList} aria-label="Search words">
@@ -129,9 +129,9 @@ function Fact({ fact: { label, single, added, removed } }: { fact: FactChange })
       <dd className="mt-1.5">
         {single ? (
           <>
-            {added.length > 0 && <p className="break-words text-base font-bold text-foreground first-letter:uppercase">{added[0]}</p>}
+            {added.length > 0 && <p className="wrap-anywhere text-base font-bold text-foreground first-letter:uppercase">{added[0]}</p>}
             {removed.length > 0 && (
-              <p className="break-words text-sm text-muted-foreground">
+              <p className="wrap-anywhere text-sm text-muted-foreground">
                 {added.length > 0 ? "Was" : "No longer"} {removed[0]}
               </p>
             )}
@@ -206,7 +206,7 @@ export function DetailsDiff({ before, after }: { before: SearchPlan; after: Sear
               <DirectionCard key={`${change.kind}-${change.direction.id}`} change={change} />
             ))}
           </ul>
-          {kept.length > 0 && <p className="text-sm text-muted-foreground">Stays the same: {kept.map((d) => d.name).join(", ")}.</p>}
+          {kept.length > 0 && <p className="wrap-anywhere text-sm text-muted-foreground">Stays the same: {kept.map((d) => d.name).join(", ")}.</p>}
         </Part>
       )}
       {facts.length > 0 && (

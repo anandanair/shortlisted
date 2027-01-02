@@ -37,6 +37,7 @@ export interface JobRules {
   salaryMax?: ValueRule;
   /** These two only count for a job that gives an amount. */
   salaryCurrency?: ValueRule;
+  /** Where the site gives one that isn't known, such as an hour, the pay is left out. */
   salaryPeriod?: ValueRule;
 }
 
@@ -48,6 +49,8 @@ export interface ListDefinition {
   maxPages?: number;
   /** With {tag}: how many tags are read at most. */
   maxTags?: number;
+  /** With {tag}: the site's own word for each tag of the plan. Other tags aren't asked for. Without it, every tag is sent as it is. */
+  tags?: Record<string, string>;
 }
 
 export interface SiteDefinition {
@@ -168,7 +171,7 @@ export function definitionProblems(raw: unknown): string[] {
     raw.lists.forEach((entry: unknown, i) => {
       const where = `lists[${i}]`;
       if (!isObject(entry)) return say(where, "must be an object");
-      onlyKnown(entry, where, ["name", "url", "firstPage", "maxPages", "maxTags"]);
+      onlyKnown(entry, where, ["name", "url", "firstPage", "maxPages", "maxTags", "tags"]);
       text(entry.name, `${where}.name`);
       if (names.has(entry.name)) say(`${where}.name`, "is used twice");
       names.add(entry.name);
@@ -182,7 +185,8 @@ export function definitionProblems(raw: unknown): string[] {
       } else if (entry.maxPages !== undefined || entry.firstPage !== undefined) say(`${where}.url`, "needs {page} to read more than one page");
       if (used.includes("tag")) {
         if (!isCount(entry.maxTags, 20)) say(`${where}.maxTags`, "must be a whole number from 1 to 20, because the address has {tag}");
-      } else if (entry.maxTags !== undefined) say(`${where}.url`, "needs {tag} to read a list per tag");
+        if (entry.tags !== undefined && (!isObject(entry.tags) || !Object.values(entry.tags).every(isText))) say(`${where}.tags`, 'must be pairs of texts like { "frontend": "engineering" }');
+      } else if (entry.maxTags !== undefined || entry.tags !== undefined) say(`${where}.url`, "needs {tag} to read a list per tag");
     });
   }
 

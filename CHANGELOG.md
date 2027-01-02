@@ -2,6 +2,37 @@
 
 All notable changes to **JobTrack** are documented in this file.
 
+## [4.3.0](https://github.com/anandanair/shortlisted/compare/v4.2.0...v4.3.0) (2027-01-02)
+
+
+### Added
+
+* add an experience or project with an AI interview ([#92](https://github.com/anandanair/shortlisted/issues/92)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* job sites as data, with Arbeitnow and a check for broken sites ([#68](https://github.com/anandanair/shortlisted/issues/68)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **plan:** the lowest pay's currency follows the chosen place ([#75](https://github.com/anandanair/shortlisted/issues/75)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **resume:** improve an experience or project with an AI interview ([#81](https://github.com/anandanair/shortlisted/issues/81)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+
+
+### Fixed
+
+* **data:** keep the current data when a backup can't be restored ([#125](https://github.com/anandanair/shortlisted/issues/125)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **data:** show the restored numbers in Analytics right after a restore ([#128](https://github.com/anandanair/shortlisted/issues/128)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **jobs:** a double click on Add to Matches adds one job and says so once ([#121](https://github.com/anandanair/shortlisted/issues/121)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* keep a typed place that only shares its name with one in the list ([#96](https://github.com/anandanair/shortlisted/issues/96)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **pdf:** keep a section heading with its first entry ([#118](https://github.com/anandanair/shortlisted/issues/118)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **pdf:** print characters the chosen font lacks, or say they can't be printed ([#98](https://github.com/anandanair/shortlisted/issues/98)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **plan:** choose the country when its name is typed in the place field ([#130](https://github.com/anandanair/shortlisted/issues/130)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **plan:** keep decimals in the lowest pay ([#94](https://github.com/anandanair/shortlisted/issues/94)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **plan:** keep South America and other regions as typed in the place field ([#113](https://github.com/anandanair/shortlisted/issues/113)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **plan:** keep Southern America as typed in the place field ([#136](https://github.com/anandanair/shortlisted/issues/136)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **plan:** keep the place when remote work is typed with it ([#111](https://github.com/anandanair/shortlisted/issues/111)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **queue:** avoiding R no longer leaves out R&D jobs ([#137](https://github.com/anandanair/shortlisted/issues/137)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **queue:** forget failed tries once a job was read ([#102](https://github.com/anandanair/shortlisted/issues/102)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **queue:** keep short skills to avoid from leaving out other jobs ([#115](https://github.com/anandanair/shortlisted/issues/115)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **queue:** show a hidden job again when a later plan makes it fit ([#101](https://github.com/anandanair/shortlisted/issues/101)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **resume:** make the AI interview's draft easier to read and check ([#134](https://github.com/anandanair/shortlisted/issues/134)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+* **resume:** say when a question needs your own words, and keep "they" out of bullets ([#133](https://github.com/anandanair/shortlisted/issues/133)) ([19be246](https://github.com/anandanair/shortlisted/commit/19be2469b5744f71ea286fd894f9069b7ca44c0d))
+
 ## [4.2.0](https://github.com/anandanair/shortlisted/compare/v4.1.1...v4.2.0) (2026-12-31)
 
 
