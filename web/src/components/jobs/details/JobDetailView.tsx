@@ -32,6 +32,7 @@ import ApplySteps from "./ApplySteps";
 import MatchCard from "./MatchCard";
 import MoveCard from "../MoveCard";
 import { afterMove, useMoveJob } from "../useMoveJob";
+import { takePassClick } from "@/lib/jobs/double-click";
 import { isMaybe } from "@/lib/jobs/maybe";
 import { listOf } from "@/lib/jobs/lists";
 import { useExplanation } from "./useExplanation";
@@ -292,6 +293,7 @@ export default function JobDetailView({
   };
 
   const handleSetInterest = async (newInterestValue: boolean | null) => {
+    if (newInterestValue === false && !takePassClick()) return;
     setIsUpdatingInterest(true);
     const current = await afterMove(job);
     if (current) await saveInterest(current, newInterestValue);

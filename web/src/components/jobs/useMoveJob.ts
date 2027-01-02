@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { useRealtimeJobs } from "@/components/providers/RealtimeJobsProvider";
+import { DOUBLE_CLICK_MS } from "@/lib/jobs/double-click";
 import { moveJob, type JobMove } from "@/lib/jobs/maybe";
 import { updateRememberedJob } from "@/lib/jobs-list-memory";
 import type { Job } from "@/types";
@@ -21,12 +22,6 @@ export async function afterMove(job: Job): Promise<Job | null> {
   going.awaited = true;
   return going.arrival;
 }
-
-/**
- * How long a job stays in place after the click, in ms. Without it, the next job slides under the
- * pointer and gets the second half of a double click.
- */
-const DOUBLE_CLICK_MS = 500;
 
 /** Moves a job between the list and Maybe, with Undo. `onMoved` also runs when it is undone. */
 export function useMoveJob(onMoved: (job: Job) => void) {
@@ -69,6 +64,7 @@ export function useMoveJob(onMoved: (job: Job) => void) {
       onTheirWay.set(job.job_id, { arrival: new Promise((resolve) => (arrive = resolve)), awaited: false });
       let now = job;
       setMoving(true);
+      // The job stays in place that long. Otherwise the next one slides under the pointer and gets the second click.
       const stay = new Promise<void>((resolve) => setTimeout(resolve, DOUBLE_CLICK_MS));
       try {
         now = await save(job, to, undefined, stay);
