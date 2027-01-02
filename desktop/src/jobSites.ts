@@ -5,7 +5,6 @@ import {
   isThisComputer,
   parseBounds,
   parseSites,
-  plainUserAgent,
   siteOf,
   sitesToRemember,
   webUrl,
@@ -58,7 +57,6 @@ let jobSession: Session | null = null;
 function getJobSession(): Session {
   if (jobSession) return jobSession;
   const ses = session.fromPartition(PARTITION);
-  ses.setUserAgent(plainUserAgent(ses.getUserAgent()));
   // Every request, also from frames, workers and redirects.
   ses.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: isThisComputer(details.url) });

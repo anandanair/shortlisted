@@ -10,6 +10,7 @@ import { createDesktopTray } from "./tray";
 import { stopLocalDbHost } from "./dbHost";
 import { stopCloudflaredIfRunning } from "./cloudflared";
 import { JobSites, saveSignIns, saveSitesOpenedInBrowser, signOutOfJobSites, sitesOpenedInBrowser } from "./jobSites";
+import { plainUserAgent } from "./jobSiteRules";
 import { APP_NAME, APP_USER_MODEL_ID, LEGACY_APP_NAME } from "./brand";
 import { migrateAppDataDir, migrateMetaDir } from "./migrate";
 import { createStartupTimer, type StartupTimer } from "./startupTimer";
@@ -233,6 +234,14 @@ function isLoadingPageUrl(rawUrl: string | undefined): boolean {
   return Boolean(rawUrl && rawUrl.startsWith("file:") && rawUrl.includes("/loading/loading.html"));
 }
 
+/** Only for windows that show the app's own pages: the preload script is the way into the desktop app. */
+const APP_PREFERENCES = {
+  preload: path.join(__dirname, "preload.js"),
+  contextIsolation: true,
+  nodeIntegration: false,
+  sandbox: true,
+};
+
 /** Links and job sites of a window that shows the app: the main one, or one opened from it. */
 function setUpAppWindow(win: BrowserWindow) {
   const contents = win.webContents;
@@ -247,7 +256,7 @@ function setUpAppWindow(win: BrowserWindow) {
       shell.openExternal(url).catch(() => {});
       return { action: "deny" };
     }
-    return { action: "allow" };
+    return { action: "allow", overrideBrowserWindowOptions: { webPreferences: APP_PREFERENCES } };
   });
   contents.on("will-navigate", (event, url) => {
     if (!isLocalAppUrl(url)) {
@@ -277,12 +286,7 @@ function createWindow(showOnCreate: boolean): BrowserWindow {
     title: APP_NAME,
     icon: winIcon && fs.existsSync(winIcon) ? winIcon : undefined,
     autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
+    webPreferences: APP_PREFERENCES,
   });
 
   setUpAppWindow(win);
@@ -657,6 +661,8 @@ if (!gotLock) {
       console.error("[Shortlisted Desktop] Couldn't prepare the app data folder:", err);
     }
     windowTheme = loadWindowTheme(metaDir);
+    // For every window and tab: a job site's new tab takes this one, whatever its session says.
+    app.userAgentFallback = plainUserAgent(app.userAgentFallback);
     registerIpc();
     mainWindow = createWindow(!process.argv.includes("--hidden"));
     mainWindow.on("closed", () => {

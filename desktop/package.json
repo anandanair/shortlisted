@@ -8,6 +8,7 @@
     "build:main": "node ../scripts/build-desktop-main.mjs",
     "stage": "node ../scripts/build-desktop-resources.mjs",
     "typecheck": "tsc --noEmit",
+    "test:job-sites": "npm run build:main && node test/job-sites.mjs",
     "pack": "npm run build:main && npx electron-builder --dir",
     "dist:win": "npm run build:main && npx electron-builder --win",
     "dist:mac": "npm run build:main && npx electron-builder --mac --arm64 --x64"

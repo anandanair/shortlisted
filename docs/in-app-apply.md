@@ -2,7 +2,7 @@
 
 Open a job's form inside Shortlisted, with everything needed to apply beside it, in place of being sent to the browser and having to come back.
 
-Agreed with the maintainer in January 2027. Not built yet: [#157](https://github.com/anandanair/shortlisted/issues/157) (the site inside the app), [#158](https://github.com/anandanair/shortlisted/issues/158) (the Apply Kit beside it) and [#159](https://github.com/anandanair/shortlisted/issues/159) (attaching the resume). The issues have the "done when". This file holds what they share and why.
+Agreed with the maintainer in January 2027. Built: [#157](https://github.com/anandanair/shortlisted/issues/157) (the site inside the app; `desktop/src/jobSites.ts`). Not built yet: [#158](https://github.com/anandanair/shortlisted/issues/158) (the Apply Kit beside it) and [#159](https://github.com/anandanair/shortlisted/issues/159) (attaching the resume). The issues have the "done when". This file holds what they share and why.
 
 ## How it goes
 
