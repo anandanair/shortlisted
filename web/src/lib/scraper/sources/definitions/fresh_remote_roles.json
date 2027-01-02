@@ -12,7 +12,7 @@
     { "name": "newest", "url": "https://freshremoteroles.com/api/v1/jobs?include=description" },
     {
       "name": "fields",
-      "url": "https://freshremoteroles.com/api/v1/jobs?include=description&direction={tag}",
+      "url": "https://freshremoteroles.com/api/v1/jobs?direction={tag}",
       "maxTags": 3,
       "tags": {
         "engineering": "engineering", "engineer": "engineering", "software": "engineering", "developer": "engineering", "dev": "engineering",
@@ -21,11 +21,15 @@
         "javascript": "engineering", "typescript": "engineering", "python": "engineering", "java": "engineering", "golang": "engineering",
         "ruby": "engineering", "php": "engineering",
         "design": "design", "designer": "design", "ui": "design", "ux": "design",
-        "marketing": "marketing", "marketer": "marketing", "seo": "marketing"
+        "marketing": "marketing", "marketer": "marketing", "seo": "marketing",
+        "healthcare": "healthcare", "health": "healthcare", "medical": "healthcare", "nurse": "healthcare", "nursing": "healthcare",
+        "finance": "finance-legal", "accounting": "finance-legal", "accountant": "finance-legal", "legal": "finance-legal", "lawyer": "finance-legal",
+        "sales": "sales", "support": "support", "product": "product", "hr": "people", "recruiting": "people", "recruiter": "people"
       }
     }
   ],
   "items": "jobs",
+  "page": { "url": "https://freshremoteroles.com/api/v1/jobs/{id}?include=description", "item": "job" },
   "idPrefix": "freshremoteroles_",
   "maxAgeDays": 30,
   "job": {
